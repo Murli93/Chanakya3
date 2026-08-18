@@ -1,0 +1,754 @@
+﻿@page "/bill-approval"
+@using System.Data
+@layout ClientModule.ClientLayout
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@using System.Globalization
+@using Chanakya3.Services
+@inject BillApprovalService BillService
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+
+<style>
+    /* 1. Bulletproof Parent Layout Wrapper - Yeh browser scrollbar ko aane se bilkul block karega */
+    .chanakya-grid-wrapper {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Chanakya Theme integration - Soft card borders */
+    .bill-dashboard-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background-color: #ffffff;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+        width: 100%;
+        overflow: hidden;
+    }
+
+    /* Filters Layout Header */
+    .filter-section-header {
+        font-size: 0.9rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: #4a5568;
+        border-bottom: 2px solid #edf2f7;
+        padding-bottom: 8px;
+        margin-bottom: 15px;
+    }
+
+    /* Metrics Cards Styling */
+    .metric-pill {
+        border-radius: 6px;
+        padding: 8px 14px;
+        font-weight: 600;
+        font-size: 0.85rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid transparent;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+
+    .metric-blue {
+        background-color: #ebf8ff;
+        color: #2b6cb0;
+        border-color: #bee3f8;
+    }
+
+    .metric-green {
+        background-color: #f0fff4;
+        color: #2f855a;
+        border-color: #c6f6d5;
+    }
+
+    /*
+           THE ULTIMATE FIX FOR TABLE SCROLLBAR:
+           Strict block format context with max-width limit!
+        */
+    .table-scroll-container {
+        max-height: calc(100vh - 350px); /* Vertical height locked inside container */
+        width: 100% !important;
+        max-width: 100% !important; /* Binds width strictly to card size */
+        overflow-x: auto !important; /* Force horizontal scroll inside the table only */
+        overflow-y: auto !important;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        background-color: #ffffff;
+        position: relative;
+    }
+
+        /* Force Table display size to be strictly managed inside container scroll width */
+        .table-scroll-container table {
+            width: max-content !important;
+            min-width: 100%;
+            table-layout: auto;
+        }
+
+    /* Modern Table Header with subtle dark slate tone */
+    .table-sticky-header th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background-color: #2d3748 !important; /* Slate grey */
+        color: #ffffff !important;
+        font-weight: 600;
+        font-size: 0.8rem;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        border-bottom: 2px solid #1a202c !important;
+    }
+
+    /* Sticky Frozen Actions Column (Left-Side) */
+    .sticky-action-col {
+        position: sticky;
+        left: 0;
+        z-index: 4;
+        background-color: #f8fafc !important; /* Soft white grey background */
+        border-right: 2px solid #e2e8f0 !important;
+        box-shadow: 3px 0 6px rgba(0,0,0,0.04);
+    }
+
+    /* Maintain row hover effect for sticky column */
+    tr:hover .sticky-action-col {
+        background-color: #edf2f7 !important;
+    }
+
+    .table-sticky-header th.sticky-action-col {
+        z-index: 5;
+        background-color: #2d3748 !important;
+        border-right: 2px solid #1a202c !important;
+    }
+
+    /* Cell content rendering specifications */
+    .table-custom-cell {
+        font-size: 0.82rem;
+        color: #2d3748;
+        white-space: nowrap; /* Prevents text from wrapping */
+        padding: 10px 14px !important;
+        max-width: 250px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Clean thin scrollbar for table container */
+    .table-scroll-container::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    .table-scroll-container::-webkit-scrollbar-track {
+        background: #f7fafc;
+    }
+
+    .table-scroll-container::-webkit-scrollbar-thumb {
+        background: #cbd5e0;
+        border-radius: 3px;
+    }
+
+        .table-scroll-container::-webkit-scrollbar-thumb:hover {
+            background: #a0aec0;
+        }
+</style>
+
+<div class="chanakya-grid-wrapper container-fluid px-3 py-2">
+    <!-- Clean Header (No double title) -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="fw-bold text-dark m-0">Bill Approval Dashboard</h4>
+        <span class="text-muted small"><i class="bi bi-shield-check text-success me-1"></i> Secure Session</span>
+    </div>
+
+    <!-- Filters Section -->
+    <div class="bill-dashboard-card p-3 mb-4">
+        <div class="filter-section-header">
+            <i class="bi bi-sliders me-1 text-primary"></i> Filter Records
+        </div>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label text-muted small fw-bold">SELECT BILL TYPE</label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="bi bi-file-earmark-text text-secondary"></i></span>
+                    <select class="form-select border-start-0" @onchange="OnBillTypeChanged">
+                        <option value="">-- Choose Bill Type --</option>
+                        <option value="SKFBILL1Freeze">SKF Bill 1 Freeze</option>
+                        <option value="SKFBILL2Freeze">SKF Bill 2 Freeze</option>
+                        <option value="SKFBILL3BreakdownFreeze">SKF Bill 3 Breakdown Freeze</option>
+                        <option value="SKFBILL3SummFreeze">SKF Bill 3 Summ Freeze</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label text-muted small fw-bold">SELECT MONTH</label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white"><i class="bi bi-calendar-event text-secondary"></i></span>
+                    <select class="form-select border-start-0" @bind="selectedMonth" @bind:after="LoadBillData">
+                        <option value="">-- Choose Month --</option>
+                        @foreach (var month in monthOptions)
+                        {
+                            @* <option value="@month.Value">@month.Text</option> *@
+                            <option value="@month.Value" selected="@(month.Value == selectedMonth)">@month.Text</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Output Grid -->
+    @if (isLoading)
+    {
+        <div class="bill-dashboard-card p-5 text-center">
+            <div class="spinner-border text-primary mb-2" role="status"></div>
+            <p class="text-muted mb-0">Fetching live server tables...</p>
+        </div>
+    }
+    else if (billData == null || billData.Rows.Count == 0)
+    {
+        <div class="bill-dashboard-card p-5 text-center">
+            <div class="mb-3">
+                <i class="bi bi-inbox text-muted" style="font-size: 2.5rem;"></i>
+            </div>
+            <h6 class="text-secondary fw-bold">No Pending Records</h6>
+            <span class="text-muted small">Select a valid Bill Type and Month to sync database.</span>
+        </div>
+    }
+    else
+    {
+        <div class="bill-dashboard-card p-3">
+            <!-- Badges & Bulk Action Header -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 pb-2 border-bottom">
+                
+                <!-- Metrics -->
+                <div class="d-flex flex-wrap gap-2">
+                    <div class="metric-pill metric-blue">
+                        <i class="bi bi-list-ol"></i>
+                        <span>Total Records: <strong>@billData.Rows.Count</strong></span>
+                    </div>
+                    
+                    @if (totalBillingAmount > 0)
+                    {
+                        <div class="metric-pill metric-green">
+                            <i class="bi bi-wallet2"></i>
+                            <span>Billing Amount: <strong>₹@totalBillingAmount.ToString("N2")</strong></span>
+                        </div>
+                    }
+                </div>
+
+                <!-- Bulk Approve -->
+                <div>
+                    <button class="btn btn-sm btn-success px-3 shadow-sm d-flex align-items-center gap-1"
+                            @onclick="ApproveAllRecords"
+                            disabled="@isProcessingBulk">
+                        @if (isProcessingBulk)
+                        {
+                            <span class="spinner-border spinner-border-sm" role="status"></span>
+                            <span>Syncing...</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-check2-all" style="font-size: 1rem;"></i>
+                            <span class="fw-bold">Approve All</span>
+                        }
+                    </button>
+                </div>
+            </div>
+
+            <!-- Custom Horizontally & Vertically Scrollable Grid Wrapper -->
+            <div class="table-scroll-container">
+                <table class="table table-hover table-striped align-middle mb-0">
+                    <thead>
+                        <tr class="table-sticky-header">
+                            <!-- Left Sticky Actions Column Header -->
+                            <th class="sticky-action-col text-center" style="min-width: 140px; width: 140px;">
+                                Actions
+                            </th>
+                            @foreach (DataColumn column in billData.Columns)
+                            {
+                                <th class="table-custom-cell">@column.ColumnName</th>
+                            }
+                        </tr>
+
+                        <!-- FIXED: Dynamic Total Row aligned beautifully right below Header -->
+                        <tr class="table-total-row" style="background-color: #f1f3f5; font-weight: bold; border-bottom: 2px solid #dee2e6;">
+                            <!-- Left Sticky Total Label Cell aligned with Actions -->
+                            <td class="sticky-action-col text-center align-middle" style="background-color: #f1f3f5; z-index: 2; min-width: 140px; width: 140px;">
+                                <span class="badge bg-dark text-white px-2 py-1">TOTAL</span>
+                            </td>
+
+                            <!-- Dynamic columns total loop -->
+                            @foreach (DataColumn column in billData.Columns)
+                            {
+                                var totalValue = GetColumnTotal(column);
+                                <td class="table-custom-cell align-middle" style="color: #0b5ed7; font-weight: 700;">
+                                    @if (!string.IsNullOrEmpty(totalValue))
+                                    {
+                                        <span>@totalValue</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (DataRow row in billData.Rows)
+                        {
+                            // --- DYNAMIC ID FINDER ---
+                            string currentRecordId = "";
+    
+                            if (billData.Columns.Contains("ARCHIVEID") && row["ARCHIVEID"] != DBNull.Value)
+                            {
+                                currentRecordId = row["ARCHIVEID"].ToString();
+                            }
+                            else if (billData.Columns.Contains("FreezeId") && row["FreezeId"] != DBNull.Value)
+                            {
+                                currentRecordId = row["FreezeId"].ToString();
+                            }
+                            else if (billData.Columns.Contains("BreakdownId") && row["BreakdownId"] != DBNull.Value)
+                            {
+                                currentRecordId = row["BreakdownId"].ToString();
+                            }
+                            else if (billData.Columns.Contains("FreezeID") && row["FreezeID"] != DBNull.Value)
+                            {
+                                currentRecordId = row["FreezeID"].ToString();
+                            }
+                            else if (billData.Columns.Contains("BreakdownID") && row["BreakdownID"] != DBNull.Value)
+                            {
+                                currentRecordId = row["BreakdownID"].ToString();
+                            }
+                            else if (billData.Columns.Count > 0 && row[0] != DBNull.Value)
+                            {
+                                currentRecordId = row[0].ToString();
+                            }
+
+                            <tr>
+                                <!-- Left Sticky Actions Column Cell -->
+                                <td class="sticky-action-col text-center">
+                                    @if (!string.IsNullOrEmpty(currentRecordId))
+                                    {
+                                        <div class="d-flex gap-1 justify-content-center">
+                                            <button class="btn btn-sm btn-outline-success py-1 px-2 d-flex align-items-center gap-1"
+                                                    @onclick='() => ProcessApproval(currentRecordId, "Approved")'>
+                                                <i class="bi bi-check"></i> Approved
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-danger py-1 px-2 d-flex align-items-center gap-1"
+                                                    @onclick='() => ProcessApproval(currentRecordId, "Declined")'>
+                                                <i class="bi bi-x"></i> Declined
+                                            </button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-danger small fw-bold" title="No ID matched in Columns">No ID</span>
+                                    }
+                                </td>
+
+                                <!-- Dynamic cells -->
+                                @foreach (DataColumn column in billData.Columns)
+                                {
+                                    var cellValue = row[column];
+                                    <td class="table-custom-cell">
+                                        @if (cellValue == DBNull.Value || cellValue == null)
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                        else
+                                        {
+                                            @if (column.ColumnName.Equals("Status", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                var statusVal = cellValue.ToString();
+                                                if (statusVal.Equals("Approved", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <span class="badge bg-success-subtle text-success px-2 py-1 rounded">@statusVal</span>
+                                                }
+                                                else if (statusVal.Equals("Declined", StringComparison.OrdinalIgnoreCase) || statusVal.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <span class="badge bg-danger-subtle text-danger px-2 py-1 rounded">@statusVal</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning-subtle text-warning px-2 py-1 rounded">@statusVal</span>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span>@cellValue.ToString()</span>
+                                            }
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+  
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="text-muted small mt-2 d-flex align-items-center gap-1">
+                <i class="bi bi-info-circle"></i>
+                <span>Tip: Actions column is fixed on the left. Scroll right within the table grid to view remaining fields.</span>
+            </div>
+        </div>
+    }
+</div>
+
+
+
+@code {
+    private string selectedBillTable = "";
+    private string selectedMonth = "";
+    private DataTable billData = null;
+    private bool isLoading = false;
+    private bool isProcessingBulk = false;
+    private decimal totalBillingAmount = 0;
+    private List<DropdownItem> availableMonths = new();
+    private List<MonthOption> monthOptions = new();
+    private bool isCheckingAuth = true;
+    private bool isAuthenticated = false;
+    private int targetClgId;
+    private string currentUserName = "";
+    private string remark = null;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            isCheckingAuth = true;
+            StateHasChanged();
+
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            if (!int.TryParse(cookieValue, out var cid))
+            {
+                // redirect to login
+                isAuthenticated = false;
+                isCheckingAuth = false;
+                StateHasChanged();
+                NavigationManager.NavigateTo("/clientlogin", true);
+                return;
+            }
+
+            targetClgId = cid;
+            isAuthenticated = true;
+            isCheckingAuth = false;
+
+            var loginUser = await DbCntx.clientLogin
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.CLGID == targetClgId);
+
+            currentUserName = loginUser?.ClientName ?? "System";
+
+            StateHasChanged();
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        GenerateMonthList();
+        LoadMonthOptions(false);
+    }
+
+    private void GenerateMonthList()
+    {
+        var currentDate = DateTime.Today;
+        for (int i = -6; i <= 3; i++)
+        {
+            var date = currentDate.AddMonths(i);
+            availableMonths.Add(new DropdownItem
+            {
+                Value = date.ToString("yyyy-MM"),
+                Text = date.ToString("MMM_yyyy", CultureInfo.InvariantCulture)
+            });
+        }
+     
+    }
+    private void LoadMonthOptions(bool showThreeMonths)
+    {
+        monthOptions.Clear();
+        var now = DateTime.Now;
+
+        if (showThreeMonths)
+        {
+            monthOptions.Add(new MonthOption { Text = now.ToString("MMMM yyyy"), Value = now.ToString("yyyy-MM") });
+            var prev1 = now.AddMonths(-1);
+            monthOptions.Add(new MonthOption { Text = prev1.ToString("MMMM yyyy"), Value = prev1.ToString("yyyy-MM") });
+            var prev2 = now.AddMonths(-2);
+            monthOptions.Add(new MonthOption { Text = prev2.ToString("MMMM yyyy"), Value = prev2.ToString("yyyy-MM") });
+        }
+        else
+        {
+            monthOptions.Add(new MonthOption { Text = now.ToString("MMMM yyyy"), Value = now.ToString("yyyy-MM") });
+            var prev = now.AddMonths(-1);
+            monthOptions.Add(new MonthOption { Text = prev.ToString("MMMM yyyy"), Value = prev.ToString("yyyy-MM") });
+        }
+
+        selectedMonth = monthOptions.FirstOrDefault()?.Value ?? "";
+        StateHasChanged();
+    }
+
+    private async Task OnBillTypeChanged(ChangeEventArgs e)
+    {
+        selectedBillTable = e.Value?.ToString();
+        await LoadBillData();
+    }
+
+    private async Task LoadBillData()
+    {
+        if (string.IsNullOrEmpty(selectedBillTable) || string.IsNullOrEmpty(selectedMonth))
+        {
+            billData = null;
+            totalBillingAmount = 0;
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            billData = await BillService.GetBillsByMonthAsync(selectedBillTable, selectedMonth);
+            CalculateTotals();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching SQL data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    // Dynamic Columns me se 'BILLINGAMOUNT' dhoondh kar automatic sum karne ke liye helper logic
+    private void CalculateTotals()
+    {
+        totalBillingAmount = 0;
+        if (billData == null || billData.Rows.Count == 0) return;
+
+        // Dono me se jo bhi column name match karega, system use automatically pick karega
+        var possibleColumnNames = new List<string> { "BILLINGAMOUNT", "BillingToSKF", "Approve" };
+        DataColumn billingCol = null;
+
+        foreach (DataColumn col in billData.Columns)
+        {
+            // Case-insensitive check taaki capital/small letter ka issue na ho
+            if (possibleColumnNames.Any(p => col.ColumnName.Equals(p, StringComparison.OrdinalIgnoreCase)))
+            {
+                billingCol = col;
+                break; // Matching column milte hi loop se bahar
+            }
+        }
+
+        // Agar matching column mila toh calculation shuru karein
+        if (billingCol != null)
+        {
+            foreach (DataRow row in billData.Rows)
+            {
+                var value = row[billingCol];
+                if (value != DBNull.Value && value != null)
+                {
+                    // Agar amount string me store hai (jaise ₹18,500), toh hum currency symbols aur commas ko clean karenge
+                    string cleanValue = value.ToString()
+                                             .Replace("₹", "")
+                                             .Replace(",", "")
+                                             .Trim();
+
+                    if (decimal.TryParse(cleanValue, out decimal amt))
+                    {
+                        totalBillingAmount += amt;
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task ProcessApproval(string id, string status)
+    {
+        try
+        {
+            
+            if (status.Equals("Declined", StringComparison.OrdinalIgnoreCase))
+            {
+                // Browser ka default input prompt pop-up khulega remark lene ke liye
+                remark = await JSRuntime.InvokeAsync<string>("prompt", "Please enter decline remark:");
+            
+                // Agar user ne Cancel kar diya ya kuch nahi likha
+                if (string.IsNullOrWhiteSpace(remark))
+                {
+                    // Operation cancel kar denge kyunki decline ke liye remark zaroori hai
+                    return;
+                }
+            }
+            bool isUpdated = await BillService.UpdateBillStatusAsync(selectedBillTable, id, currentUserName, status, remark);
+            if (isUpdated)
+            {
+                await LoadBillData();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating status: {ex.Message}");
+        }
+    }
+
+    // Ek saath sabhi records ko approve karne ke liye:
+   /* private async Task ApproveAllRecords()
+    {
+        if (billData == null || billData.Rows.Count == 0) return;
+
+        isProcessingBulk = true;
+        try
+        {
+            // Aap isse backend me single transaction SP call ya service ke dynamic iterative task loop se handle kar sakte hain
+            foreach (DataRow row in billData.Rows)
+            {
+                var rawId = row[0];
+                var recordId = (rawId == null || rawId == DBNull.Value) ? "" : rawId.ToString();
+
+                if (!string.IsNullOrEmpty(recordId))
+                {
+                    // Status database me update karega
+                    await BillService.UpdateBillStatusAsync(selectedBillTable, recordId, currentUserName, status, remark);
+                }
+            }
+
+            // Purane records refresh aur update karne ke liye
+            await LoadBillData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error in Bulk approval: {ex.Message}");
+        }
+        finally
+        {
+            isProcessingBulk = false;
+        }
+    }*/
+    private async Task ApproveAllRecords()
+    {
+        if (billData == null || billData.Rows.Count == 0) return;
+
+        isProcessingBulk = true;
+        try
+        {
+           
+            string bulkStatus = "1"; // Bulk action hamesha Approve ke liye hai
+            string bulkRemark = null;       // Approval me remark ki zaroorat nahi hai
+
+            foreach (DataRow row in billData.Rows)
+            {
+                // --- DYNAMIC ID FINDER SYNC (Same as Table Body Logic) ---
+                string currentRecordId = "";
+
+                if (billData.Columns.Contains("ARCHIVEID") && row["ARCHIVEID"] != DBNull.Value)
+                {
+                    currentRecordId = row["ARCHIVEID"].ToString();
+                }
+                else if (billData.Columns.Contains("FreezeId") && row["FreezeId"] != DBNull.Value)
+                {
+                    currentRecordId = row["FreezeId"].ToString();
+                }
+                else if (billData.Columns.Contains("BreakdownId") && row["BreakdownId"] != DBNull.Value)
+                {
+                    currentRecordId = row["BreakdownId"].ToString();
+                }
+                else if (billData.Columns.Contains("FreezeID") && row["FreezeID"] != DBNull.Value)
+                {
+                    currentRecordId = row["FreezeID"].ToString();
+                }
+                else if (billData.Columns.Contains("BreakdownID") && row["BreakdownID"] != DBNull.Value)
+                {
+                    currentRecordId = row["BreakdownID"].ToString();
+                }
+                else if (billData.Columns.Count > 0 && row[0] != DBNull.Value)
+                {
+                    currentRecordId = row[0].ToString();
+                }
+
+                // Agar valid ID mil gayi hai toh database me update push karein
+                if (!string.IsNullOrEmpty(currentRecordId))
+                {
+                    // Note: Aapke method definition ke hisab se 'selectedBillType' pass hoga jo dropdown se select hua hai
+                    await BillService.UpdateBillStatusAsync(selectedBillTable, currentRecordId, currentUserName, bulkStatus, bulkRemark);
+                }
+            }
+
+            // Saare records process hone ke baad grid data refresh karein
+            await LoadBillData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error in Bulk approval: {ex.Message}");
+        }
+        finally
+        {
+            isProcessingBulk = false;
+        }
+    }
+    public class DropdownItem
+    {
+        public string Value { get; set; }
+        public string Text { get; set; }
+    }
+    public class MonthOption
+    {
+        public string Text { get; set; }
+        public string Value { get; set; }
+    }
+    private string GetColumnTotal(DataColumn column)
+    {
+        // Agar Table khali hai ya data null hai
+        if (billData == null || billData.Rows.Count == 0) return "";
+
+        // In columns ka Total karne ki zarurat nahi hai (Jaise IDs, Status, ya auto-generated codes)
+        var excludedKeywords = new[] { "ID", "STATUS", "CODE", "DATE", "DT", "PERCENT", "MARGINPERCENT" };
+        if (excludedKeywords.Any(k => column.ColumnName.ToUpper().Contains(k)))
+        {
+            // MarginPercent ke liye hum blank chhodenge ya dynamic math ignore karenge
+            return "";
+        }
+
+        // Sirf numeric data types ka sum karenge
+        var numericTypes = new[] { typeof(decimal), typeof(double), typeof(int), typeof(float), typeof(long) };
+        if (numericTypes.Contains(column.DataType))
+        {
+            try
+            {
+                // Column ki values ka sum nikal rahe hain (DBNull values ko ignore karke)
+                decimal sum = billData.AsEnumerable()
+                                      .Where(r => r[column] != DBNull.Value)
+                                      .Sum(r => Convert.ToDecimal(r[column]));
+
+                // Double ya decimal formatting ke liye (.00 suffix)
+                return sum.ToString("N2");
+            }
+            catch
+            {
+                return "";
+            }
+        }
+    
+        // Agar data type string hai par usme numeric format hai (E.g. database se as string aaya ho)
+        try
+        {
+            decimal sum = 0;
+            bool hasNumericValue = false;
+            foreach (DataRow row in billData.Rows)
+            {
+                if (row[column] != DBNull.Value && decimal.TryParse(row[column].ToString(), out decimal val))
+                {
+                    sum += val;
+                    hasNumericValue = true;
+                }
+            }
+            return hasNumericValue ? sum.ToString("N2") : "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+}

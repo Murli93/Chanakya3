@@ -1,0 +1,95 @@
+﻿@page "/Home"
+@layout HomeLayout
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@inject Chanakya3.Data.DbCntxB DbCntxB
+
+<style>
+	.job-summary-container {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem;
+		margin-bottom: 2rem;
+	}
+
+	.summary-box {
+		background: #006593;
+		color: #fff;
+		font-weight: bold;
+		font-size: 2rem;
+		padding: 1.5rem 2.5rem;
+		border-radius: 1rem;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		min-width: 180px;
+		box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+	}
+
+		.summary-box span:first-child {
+			margin-bottom: 0.5rem;
+		}
+</style>
+
+<h4>Active Job Postings</h4>
+
+<div class="job-summary-container">
+	@if (locationCounts != null)
+	{
+		@foreach (var item in locationCounts)
+		{
+			<div class="summary-box">
+				<span>@item.Location</span>
+				<span>@item.Count</span>
+			</div>
+		}
+	}
+	else
+	{
+		<div>Loading...</div>
+	}
+</div>
+
+
+
+@code {
+	private string empCode;
+	private bool _checkedAuth = false;
+	private List<LocationCount> locationCounts;
+
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (!_checkedAuth)
+		{
+			_checkedAuth = true;
+			 empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+			if (string.IsNullOrWhiteSpace(empCode))
+			{
+				NavigationManager.NavigateTo("/login", forceLoad: true);
+				return;
+			}
+		}
+	}
+
+	protected override async Task OnInitializedAsync()
+	{
+		var today = DateTime.Today;
+		locationCounts = await DbCntxB.jobPosting
+			.Where(j => j.ActiveTill >= today)
+			.GroupBy(j => j.Location)
+			.Select(g => new LocationCount
+			{
+				Location = g.Key,
+				Count = g.Count()
+			})
+			.ToListAsync();
+	}
+
+	private class LocationCount
+	{
+		public string Location { get; set; }
+		public int Count { get; set; }
+	}
+}

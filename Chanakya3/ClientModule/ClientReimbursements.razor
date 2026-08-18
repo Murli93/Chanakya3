@@ -1,0 +1,850 @@
+﻿@page "/reimbursement"
+@layout ClientModule.ClientLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+
+<h3>Reimbursements</h3>
+
+<div class="row mb-3">
+    <div class="col-auto">
+        <label class="form-label mb-1">Month</label>
+        <select class="form-select" @bind="SelectedMonthOffset">
+            <option value="0">This Month</option>
+            <option value="-1">Previous Month</option>
+        </select>
+    </div>
+
+    <div class="col-auto">
+        <label class="form-label mb-1">Filter</label>
+        <br />
+        <div class="btn-group" role="group">
+            <button class="btn @(selectedStatus == ReimbStatus.Pending ? "btn-outline-primary active" : "btn-outline-secondary")" @onclick="() => SetStatus(ReimbStatus.Pending)">Pending</button>
+            <button class="btn @(selectedStatus == ReimbStatus.Approved ? "btn-outline-success active" : "btn-outline-secondary")" @onclick="() => SetStatus(ReimbStatus.Approved)">Approved</button>
+            <button class="btn @(selectedStatus == ReimbStatus.All ? "btn-outline-dark active" : "btn-outline-secondary")" @onclick="() => SetStatus(ReimbStatus.All)">All</button>
+        </div>
+    </div>
+
+    <div class="col text-end">
+        <label class="form-label mb-1">&nbsp;</label>
+        <div>
+            <button class="btn btn-sm btn-outline-primary" @onclick="LoadReimbursements">Refresh</button>
+        </div>
+    </div>
+</div>
+
+@if (!showDetails)
+{
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered mb-0 align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>EmpCode</th>
+                            <th>EmpName</th>
+                            <th>City</th>
+                            <th>HQ Amount</th>
+                            <th>NonHQ Amount</th>
+                            <th>HQ Appr. Amount</th>
+                            <th>NonHQ Appr. Amount</th>
+                            <th class="text-end">Approved Amount</th>
+                            <th class="text-end">Pending Amount</th>
+                            <th class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (isLoading)
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center py-4">
+                                    <div class="spinner-border text-primary" role="status"></div>
+                                    <div class="mt-2">Loading...</div>
+                                </td>
+                            </tr>
+                        }
+                        else if (aggregates == null || !aggregates.Any())
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center py-4">
+                                    <div class="alert alert-info mb-0">No reimbursement records found for the selected month / filter.</div>
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var a in aggregates)
+                            {
+                                <tr>
+                                    <td>@a.EmpCode</td>
+                                    <td>@a.EmpName</td>
+                                    <td>@a.City</td>
+                                    <td>@String.Format("{0:N2}", a.HQAmount)</td>
+                                    <td>@String.Format("{0:N2}", a.NonHQAmount)</td>
+                                    <td>@String.Format("{0:N2}", a.HQApprovedAmount)</td>
+                                    <td>@String.Format("{0:N2}", a.NonHQApprovedAmount)</td>
+                                    <td class="text-end">@String.Format("{0:N2}", a.ApprovedAmount)</td>
+                                    <td class="text-end">@String.Format("{0:N2}", a.PendingAmount)</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex gap-1">
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => ViewDetails(a.EmpCode)" title="View">
+                                                <i class="fa fa-eye" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="mt-3">
+        <button class="btn btn-outline-secondary" @onclick="BackToList">Back to list</button>
+    </div>
+    <div class="card shadow-sm">
+        <div class="card-body">
+            @if (selectedEmployee != null)
+            {
+                <h5>Approval reimbursement Page</h5>
+                <dl class="row">
+                    <dt class="col-sm-2">EmpCode</dt>
+                    <dd class="col-sm-4">@selectedEmployee.EmpCode</dd>
+
+                    <dt class="col-sm-2">EmpName</dt>
+                    <dd class="col-sm-4">@selectedEmployee.EmpName</dd>
+
+                    <dt class="col-sm-2">City</dt>
+                    <dd class="col-sm-4">@selectedEmployee.City</dd>
+
+                    <dt class="col-sm-2">Month Total Approved</dt>
+                    <dd class="col-sm-4">@String.Format("{0:N2}", selectedAggregate?.ApprovedAmount ?? 0m)</dd>
+                </dl>
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6>List of Expenses</h6>
+                    @if (reimbList != null && reimbList.Any(r => CanUserAction(r)))
+                    {
+                        <button class="btn btn-sm btn-primary" @onclick="HandleApproveAllPending">
+                            <i class="fa fa-check-double"></i> Approve All Pending
+                        </button>
+                    }
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Status</th>
+                                <th>RID</th>
+                                <th>ExpDate</th>
+                                <th>TravelLoc</th>
+                                <th>Category</th>
+                                <th>FromLoc</th>
+                                <th>ToLoc</th>
+                                <th>TravelMode</th>
+                                <th>Bill</th>
+                                <th class="text-end">Amount</th>
+                                <th>Action</th>
+                                <th>Remark</th>
+                                <th class="text-end">ApprovedAmount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (isLoadingDetails)
+                            {
+                                <tr>
+                                    <td colspan="11" class="text-center py-3">
+                                        <div class="spinner-border text-primary" role="status"></div>
+                                    </td>
+                                </tr>
+                            }
+                            else if (reimbList == null || !reimbList.Any())
+                            {
+                                <tr>
+                                    <td colspan="11" class="text-center py-3">
+                                        <div class="alert alert-info mb-0">No reimbursements for selected employee in this month.</div>
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var r in reimbList)
+                                {
+                                    <tr>
+                                        <td>
+                                            @* Status Badges Logic *@
+                                            @if (IsFullyApproved(r))
+                                            {
+                                                <span class="badge bg-success">Approved</span>
+                                            }
+                                            else
+                                            {
+
+                                                <span class="badge bg-warning text-dark">Pending</span>
+                                            }
+                                        </td>
+                                        <td>@r.RID</td>
+                                        <td>@r.ExpDate?.ToString("yyyy-MM-dd")</td>
+                                        <td>@r.TravelLoc</td>
+                                        <td>@r.Category</td>
+                                        <td>@r.FromLoc</td>
+                                        <td>@r.ToLoc</td>
+                                        <td>@r.TravelMode</td>
+                                        @* --- Bill Column --- *@
+                                        <td class="text-center">
+                                            @if (!string.IsNullOrEmpty(r.BillPath) && r.BillPath != "null")
+                                            {
+                                                <a class="btn btn-sm btn-outline-secondary"
+                                                   href="@($"/ClientReimbAttchmnt/{Uri.EscapeDataString(r.EmpCode ?? selectedEmployee.EmpCode ?? "")}/{Uri.EscapeDataString(selectedEmployee.EmpName ?? "")}/{Uri.EscapeDataString(r.ExpDate?.ToString("yyyy-MM-dd") ?? "")}")"
+                                                   target="_blank"
+                                                   title="Open attachments"
+                                                   rel="noopener noreferrer">Open</a>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">No Bill</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            @if (r.IsEditing)
+                                            {
+                                                <input type="number" class="form-control form-control-sm text-end" @bind="r.EditAmount" />
+                                            }
+                                            else
+                                            {
+                                                @String.Format("{0:N2}", r.Amount)
+                                            }
+                                        </td>
+                                     
+                                        <td class="text-center">
+                                            <div class="d-inline-flex gap-1">
+                                                @if (CanUserAction(r))
+                                                {
+                                                    @if (!r.IsEditing)
+                                                    {
+                                                        @* EDIT button sirf RBM aur ZSM ko dikhega *@
+                                                        @if (string.Equals(r.TravelLoc, "NonHQ", StringComparison.OrdinalIgnoreCase)) 
+                                                        {
+                                                            <button class="btn btn-sm btn-outline-primary" @onclick="() => { r.EditAmount = r.Amount; r.IsEditing = true; }">Edit</button>
+                                                        }
+
+                                                        <button class="btn btn-sm btn-success" @onclick="() => HandleApproval(r)">Approve</button>
+                                                        <button class="btn btn-sm btn-danger" @onclick="() => HandleReject(r)">Reject</button>
+                                                    }
+                                                    else
+                                                    {
+                                                       
+                                                        <button class="btn btn-sm btn-primary" @onclick="() => { r.Amount = r.EditAmount; r.IsEditing = false; }">Save</button>
+                                                        <button class="btn btn-sm btn-secondary" @onclick="() => r.IsEditing = false">Cancel</button>
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge @GetStatusBadgeClass(r)">
+                                                        @GetDynamicStatusText(r)
+                                                    </span>
+                                                }
+                                            </div>
+                                        </td>
+                                        <td>@r.RejectionRemark</td>
+                                        <td class="text-end">@String.Format("{0:N2}", r.FinalApprovedAmount)</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                
+            }
+            else
+            {
+                <div class="alert alert-warning mb-0">Selected employee reimbursements not found.</div>
+                <div class="mt-2">
+                    <button class="btn btn-outline-secondary" @onclick="BackToList">Back to list</button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private sealed class AggRecord
+    {
+        public string? EmpCode { get; init; }
+        public string? EmpName { get; init; }
+        public string? City { get; init; }
+        public decimal ApprovedAmount { get; init; }
+        public decimal PendingAmount { get; init; }
+        public decimal HQAmount { get; init; }
+        public decimal NonHQAmount { get; init; }
+        public decimal HQApprovedAmount { get; init; }
+        public decimal NonHQApprovedAmount { get; init; }
+    }
+
+    private sealed class ReimbursementViewRecord
+    {
+        public int RID { get; init; }
+        public string? EmpCode { get; init; }
+        public DateTime? ExpDate { get; init; }
+        public string? TravelLoc { get; init; }
+        public string? Category { get; init; }
+        public string? FromLoc { get; init; }
+        public string? ToLoc { get; init; }
+        public string? TravelMode { get; init; }
+        public decimal Amount { get; set; }
+        public string? Status { get; init; }
+        public string? BillPath { get; init; }
+        public decimal EditAmount { get; set; } // For editing before approval
+        public bool     IsEditing { get; set; }
+        public decimal FinalApprovedAmount { get; set; }
+        public string? ApprovedBy { get; set; }
+        public string? RBMApprvBy { get; set; }
+        public string? ZSMapprvBy { get; set; }
+        public string? RejectionRemark {get; set; }
+        public string?RejectBy{ get; set; }
+        public DateTime?RejectDt { get; set; }
+    }
+
+    // New type to hold selected employee header info
+    private sealed class EmployeeInfo
+    {
+        public string? EmpCode { get; init; }
+        public string? EmpName { get; init; }
+        public string? City { get; init; }
+    }
+    private bool IsFullyApproved(ReimbursementViewRecord r) => !string.IsNullOrEmpty(r.ZSMapprvBy);
+    private bool CanUserApprove(ReimbursementViewRecord r)
+    {
+        if (ClientDesign == "NSBBPO") return string.IsNullOrEmpty(r.ApprovedBy);
+        if (ClientDesign == "RBM") return !string.IsNullOrEmpty(r.ApprovedBy) && string.IsNullOrEmpty(r.RBMApprvBy);
+        if (ClientDesign == "ZSM") return !string.IsNullOrEmpty(r.RBMApprvBy) && string.IsNullOrEmpty(r.ZSMapprvBy);
+        return false;
+    }
+    private string GetWaitingStatus(ReimbursementViewRecord r)
+    {
+        if (string.IsNullOrEmpty(r.ApprovedBy)) return "Waiting for NSBBPO";
+        if (string.IsNullOrEmpty(r.RBMApprvBy)) return "Waiting for RBM";
+        if (string.IsNullOrEmpty(r.ZSMapprvBy)) return "Waiting for ZSM";
+        return "Finalized";
+    }
+    private string GetDynamicStatusText(ReimbursementViewRecord r)
+    {
+        if (string.Equals(r.Status, "Rejected", StringComparison.OrdinalIgnoreCase)) return "Rejected";
+        if (!string.IsNullOrEmpty(r.ZSMapprvBy)) return "Fully Approved";
+
+        if (string.IsNullOrEmpty(r.ApprovedBy)) return "Pending: NSBBPO";
+        if (string.IsNullOrEmpty(r.RBMApprvBy)) return "Pending: RBM";
+        if (string.IsNullOrEmpty(r.ZSMapprvBy)) return "Pending: ZSM";
+
+        return "In Process";
+    }
+    private string GetStatusBadgeClass(ReimbursementViewRecord r)
+    {
+        if (string.Equals(r.Status, "Rejected", StringComparison.OrdinalIgnoreCase)) return "bg-danger";
+        if (!string.IsNullOrEmpty(r.ZSMapprvBy)) return "bg-success"; // Final Approved
+
+        // Alag-alag levels ke liye alag shades (Optional)
+        if (string.IsNullOrEmpty(r.ApprovedBy)) return "bg-secondary"; // NSBBPO stage
+        return "bg-warning text-dark"; // RBM or ZSM stage
+    }
+    private string GetStatusMessage(ReimbursementViewRecord r)
+    {
+        if (string.Equals(r.Status, "Rejected", StringComparison.OrdinalIgnoreCase)) return "Rejected";
+        if (!string.IsNullOrEmpty(r.ZSMapprvBy)) return "Fully Approved";
+        if (string.IsNullOrEmpty(r.ApprovedBy)) return "Wait: NSBBPO";
+        if (string.IsNullOrEmpty(r.RBMApprvBy)) return "Wait: RBM";
+        return "Wait: ZSM";
+    }
+    private bool CanUserAction(ReimbursementViewRecord r)
+    {
+        if (string.IsNullOrEmpty(ClientDesign)) return false;
+        if (string.Equals(r.Status, "Rejected", StringComparison.OrdinalIgnoreCase)) return false;
+
+        // NSBBPO Approval (Level 1)
+        if (string.Equals(ClientDesign, "NSBBPO", StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrEmpty(r.ApprovedBy);
+
+        // RBM Approval (Level 2)
+        if (string.Equals(ClientDesign, "RBM", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrEmpty(r.ApprovedBy) && string.IsNullOrEmpty(r.RBMApprvBy);
+
+        // ZSM Approval (Level 3)
+        if (string.Equals(ClientDesign, "ZSM", StringComparison.OrdinalIgnoreCase))
+            return !string.IsNullOrEmpty(r.RBMApprvBy) && string.IsNullOrEmpty(r.ZSMapprvBy);
+
+        return false;
+    }
+    private void SaveEdit(ReimbursementViewRecord r)
+    {
+        r.Amount = r.EditAmount;
+        r.IsEditing = false;
+        // Note: Database update tab hoga jab Approve click hoga
+    }
+    private async Task HandleApproval(ReimbursementViewRecord r)
+    {
+        var entity = await DBCntxClient.Reimbursements.FindAsync(r.RID);
+        if (entity == null) return;
+
+        // Save the current amount (even if edited)
+        entity.Amount = r.Amount;
+
+        if (ClientDesign == "NSBBPO")
+        {
+            entity.ApprovedBy = ClientName ?? "NSBBPO_User";
+            entity.ApprovedDate = DateTime.Now; 
+            entity.Status = "NSBBPO Approved";
+        }
+        else if (ClientDesign == "RBM")
+        {
+            entity.RBMApprvBy = ClientName ?? "RBM_User";
+            entity.RBMApprvDt = DateTime.Now;
+            entity.Status = "RBM Approved";
+        }
+        else if (ClientDesign == "ZSM")
+        {
+            entity.ZSMapprvBy = ClientName ?? "ZSM_User";
+            entity.ZSMapprvDt = DateTime.Now;
+            entity.Status = "Approved";
+        }
+
+        await DBCntxClient.SaveChangesAsync();
+        await ViewDetails(r.EmpCode); // Refresh list
+    }
+    private async Task HandleReject(ReimbursementViewRecord r)
+    {
+        var remark = await JSRuntime.InvokeAsync<string>(
+            "prompt",
+            "Enter rejection remark:"
+        );
+
+        // User pressed Cancel
+        if (remark == null)
+            return;
+
+        // Empty remark not allowed
+        if (string.IsNullOrWhiteSpace(remark))
+        {
+            await JSRuntime.InvokeVoidAsync(
+                "alert",
+                "Rejection remark is required."
+            );
+            return;
+        }
+
+        var entity = await DBCntxClient.Reimbursements.FindAsync(r.RID);
+
+        if (entity != null)
+        {
+            entity.Status = "Rejected";
+            entity.ApprovedBy = ClientName;
+            entity.RejectionRemark = remark;   // Save remark here
+            entity.RejectDt = DateTime.Now;
+            entity.RejectBY = ClientName;
+
+            await DBCntxClient.SaveChangesAsync();
+
+            await JSRuntime.InvokeVoidAsync(
+                "alert",
+                "Reimbursement rejected successfully."
+            );
+
+            await ViewDetails(r.EmpCode);
+        }
+    }
+    private async Task ApproveWorkflow(ReimbursementViewRecord r)
+    {
+        if (processing.Contains(r.RID)) return;
+        processing.Add(r.RID);
+
+        try
+        {
+            var entity = await DBCntxClient.Reimbursements.FindAsync(r.RID);
+            if (entity == null) return;
+
+            // Update the amount if edited
+            entity.Amount = r.EditAmount;
+
+            if (ClientDesign == "NSBBPO")
+            {
+                entity.ApprovedBy = Environment.UserName ?? "WebUI"; // Replace with actual user info
+                entity.ApprovedDate = DateTime.Now;
+                entity.Status = "NSBBPO Approved";
+            }
+            else if (ClientDesign == "RBM")
+            {
+                entity.RBMApprvBy = Environment.UserName ?? "WebUI";
+                entity.RBMApprvDt = DateTime.Now;
+                entity.Status = "RBM Approved";
+            }
+            else if (ClientDesign == "ZSM")
+            {
+                entity.ZSMapprvBy = Environment.UserName ?? "WebUI";
+                entity.ZSMapprvDt = DateTime.Now;
+                entity.Status = "Approved"; // Final Status
+            }
+
+            await DBCntxClient.SaveChangesAsync();
+            await ViewDetails(r.EmpCode); // Refresh UI
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Error: " + ex.Message);
+        }
+        finally
+        {
+            processing.Remove(r.RID);
+        }
+    }
+
+    private enum ReimbStatus { Pending = 0, Approved = 1, All = 2 }
+
+    private int selectedMonthOffsetBacking = 0;
+    private ReimbStatus selectedStatus = ReimbStatus.Pending;
+
+    private int SelectedMonthOffset
+    {
+        get => selectedMonthOffsetBacking;
+        set
+        {
+            if (selectedMonthOffsetBacking != value)
+            {
+                selectedMonthOffsetBacking = value;
+                _ = LoadReimbursements();
+            }
+        }
+    }
+
+    private List<AggRecord>? aggregates;
+    private bool isLoading;
+    private bool isLoadingDetails;
+    private bool showDetails;
+    private AggRecord? selectedAggregate;
+    private EmployeeInfo? selectedEmployee;
+    private List<ReimbursementViewRecord>? reimbList;
+    private readonly HashSet<int> processing = new();
+    private int? targetClgId;
+    private string? ClientDesign;
+    private string? ClienName;
+    public string? ClientName;
+    protected override async Task OnInitializedAsync()
+    {
+
+        await LoadReimbursements();
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var clientDesign = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientDesign");
+            ClientName = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientName");
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            if (int.TryParse(cookieValue, out int cid))
+            {
+                targetClgId = cid; // Global variable set ho gaya
+                await LoadReimbursements(); // Ab parameter ki zaroorat nahi
+            }
+            ClientDesign = clientDesign;
+        }
+    }
+    private void SetStatus(ReimbStatus s)
+    {
+        selectedStatus = s;
+         _ = LoadReimbursements();
+    }
+
+    private async Task LoadReimbursements()
+    {
+        isLoading = true;
+        aggregates = null;
+        StateHasChanged();
+
+        try
+        {
+            var now = DateTime.Today;
+            var target = new DateTime(now.Year, now.Month, 1).AddMonths(SelectedMonthOffset);
+            var start = target;
+            var end = target.AddMonths(1).AddTicks(-1);
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+          
+            if (!string.IsNullOrEmpty(cookieValue) && int.TryParse(cookieValue, out int targetClgId))
+            {
+                var baseQuery = from r in DBCntxClient.Reimbursements.AsNoTracking()
+                                join se in DBCntxClient.SKFemps on r.EmpCode equals se.EmpCode
+                                where r.ExpDate != null &&
+                                      r.ExpDate >= start &&
+                                      r.ExpDate <= end &&
+                                      se.ClgId == targetClgId
+                                select r;
+
+                var allItems = await baseQuery
+                    .Select(r => new
+                    {
+                        r.RID,
+                        r.EmpCode,
+                        r.Amount,
+                        r.TravelLoc,
+                        r.Status
+                    })
+                    .ToListAsync();
+
+                var empCodes = allItems.Where(i => !string.IsNullOrEmpty(i.EmpCode)).Select(i => i.EmpCode!).Distinct().ToList();
+
+                var employees = empCodes.Any()
+                    ? await DbCntx.Employees.AsNoTracking().Where(e => empCodes.Contains(e.EmpCode)).ToListAsync()
+                    : new List<Chanakya3.Data.Employee>();
+
+                var empMap = employees.ToDictionary(e => e.EmpCode);
+
+                // build aggregates from the full (unfiltered) set so ApprovedAmount reflects approved rows too
+                aggregates = allItems
+                    .GroupBy(i => i.EmpCode ?? "")
+                    .Select(g =>
+                    {
+                        empMap.TryGetValue(g.Key, out var emp);
+                        var approved = g.Where(x => !string.IsNullOrEmpty(x.Status) && x.Status!.ToLower() == "approved").Sum(x => x.Amount ?? 0m);
+                        var pending = g.Where(x => string.IsNullOrEmpty(x.Status) || x.Status!.ToLower() != "approved").Sum(x => x.Amount ?? 0m);
+                        var hqAmount = g.Where(x => string.Equals(x.TravelLoc, "HQ", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Amount ?? 0m);
+                        var nonHqAmount = g.Where(x => string.Equals(x.TravelLoc, "NonHQ", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Amount ?? 0m);
+                        var hqApproved = g.Where(x => string.Equals(x.TravelLoc, "HQ", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(x.Status) && x.Status!.ToLower() == "approved").Sum(x => x.Amount ?? 0m);
+                        var nonHqApproved = g.Where(x => string.Equals(x.TravelLoc, "NonHQ", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(x.Status) && x.Status!.ToLower() == "approved").Sum(x => x.Amount ?? 0m);
+                        return new AggRecord
+                        {
+                            EmpCode = string.IsNullOrEmpty(g.Key) ? null : g.Key,
+                            EmpName = emp?.EmpName,
+                            HQAmount = hqAmount,
+                            NonHQAmount = nonHqAmount,
+                            HQApprovedAmount = hqApproved,
+                            NonHQApprovedAmount = nonHqApproved,
+                            City = emp != null ? (string.IsNullOrEmpty(emp.currcity) ? (string.IsNullOrEmpty(emp.perCity) ? emp.City : emp.perCity) : emp.currcity) : null,
+                            ApprovedAmount = approved,
+                            PendingAmount = pending
+                        };
+                    })
+                    .Where(a => a.EmpCode != null)
+                    .OrderByDescending(a => a.PendingAmount)
+                    .ToList();
+            }
+            else
+            {
+                // Agar cookie nahi mili toh handle karein
+                aggregates = new List<AggRecord>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"LoadReimbursements error: {ex.Message}");
+            aggregates = new List<AggRecord>();
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ViewDetails(string? empCode)
+    {
+        if (string.IsNullOrEmpty(empCode))
+            return;
+
+        showDetails = true;
+        isLoadingDetails = true;
+        reimbList = null;
+        selectedEmployee = null;
+        selectedAggregate = aggregates?.FirstOrDefault(a => a.EmpCode == empCode);
+        StateHasChanged();
+
+        try
+        {
+            var now = DateTime.Today;
+            var target = new DateTime(now.Year, now.Month, 1).AddMonths(SelectedMonthOffset);
+            var start = target;
+            var end = target.AddMonths(1).AddTicks(-1);
+
+            var rows = await DBCntxClient.Reimbursements
+                .AsNoTracking()
+                .Where(r => r.EmpCode == empCode && r.ExpDate != null && r.ExpDate >= start && r.ExpDate <= end)
+                .OrderByDescending(r => r.ExpDate)
+                .Select(r => new ReimbursementViewRecord
+                {
+                    RID = r.RID,
+                    EmpCode = r.EmpCode,
+                    ExpDate = r.ExpDate,
+                    TravelLoc = r.TravelLoc,
+                    Category = r.Category,
+                    FromLoc = r.FromLoc,
+                    ToLoc = r.ToLoc,
+                    TravelMode = r.TravelMode,
+                    Amount = r.Amount ?? 0m,
+                    Status = r.Status,
+                    BillPath = r.BillPath,
+                    ApprovedBy = r.ApprovedBy,
+                    RBMApprvBy = r.RBMApprvBy,
+                    ZSMapprvBy = r.ZSMapprvBy,
+                    RejectionRemark = r.RejectionRemark
+                })
+                .ToListAsync();
+
+            reimbList = rows;
+
+            // fill selectedEmployee from DbCntx
+            var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == empCode);
+            if (emp != null)
+            {
+                var city = string.IsNullOrEmpty(emp.currcity) ? (string.IsNullOrEmpty(emp.perCity) ? emp.City : emp.perCity) : emp.currcity;
+                selectedEmployee = new EmployeeInfo
+                {
+                    EmpCode = emp.EmpCode,
+                    EmpName = emp.EmpName,
+                    City = city
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"ViewDetails error: {ex.Message}");
+            reimbList = new List<ReimbursementViewRecord>();
+        }
+        finally
+        {
+            isLoadingDetails = false;
+            StateHasChanged();
+        }
+    }
+
+    private void BackToList()
+    {
+        showDetails = false;
+        reimbList = null;
+        selectedEmployee = null;
+        selectedAggregate = null;
+    }
+
+    private async Task ApproveReimbursement(int rid)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Approve this reimbursement?");
+        if (!confirmed) return;
+        if (processing.Contains(rid)) return;
+
+        processing.Add(rid);
+        StateHasChanged();
+
+        try
+        {
+            var entity = await DBCntxClient.Reimbursements.FindAsync(rid);
+            if (entity == null)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Reimbursement not found.");
+                return;
+            }
+
+            entity.Status = "Approved";
+            entity.ApprovedDate = DateTime.Now;
+            entity.ApprovedBy = ClientName ?? "WebUI";
+
+            await DBCntxClient.SaveChangesAsync();
+
+            // refresh both lists
+            await LoadReimbursements();
+            if (showDetails && selectedEmployee != null)
+            {
+                await ViewDetails(selectedEmployee.EmpCode);
+            }
+        }
+        catch (DbUpdateException dbEx)
+        {
+            Console.Error.WriteLine("[Diag] DbUpdateException in ApproveReimbursement: " + dbEx.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error approving reimbursement: {dbEx.InnerException?.Message ?? dbEx.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] Exception in ApproveReimbursement: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error approving reimbursement: {ex.Message}");
+        }
+        finally
+        {
+            processing.Remove(rid);
+            StateHasChanged();
+        }
+    }
+
+    private async Task RejectReimbursement(int rid)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Reject this reimbursement?");
+        if (!confirmed) return;
+        if (processing.Contains(rid)) return;
+
+        processing.Add(rid);
+        StateHasChanged();
+
+        try
+        {
+            var entity = await DBCntxClient.Reimbursements.FindAsync(rid);
+            if (entity == null)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Reimbursement not found.");
+                return;
+            }
+
+            entity.Status = "Rejected";
+            entity.ApprovedDate = DateTime.Now;
+            entity.ApprovedBy = ClientName ?? "WebUI";
+
+            await DBCntxClient.SaveChangesAsync();
+
+            await LoadReimbursements();
+            if (showDetails && selectedEmployee != null)
+            {
+                await ViewDetails(selectedEmployee.EmpCode);
+            }
+        }
+        catch (DbUpdateException dbEx)
+        {
+            Console.Error.WriteLine("[Diag] DbUpdateException in RejectReimbursement: " + dbEx.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error rejecting reimbursement: {dbEx.InnerException?.Message ?? dbEx.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] Exception in RejectReimbursement: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error rejecting reimbursement: {ex.Message}");
+        }
+        finally
+        {
+            processing.Remove(rid);
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleApproveAllPending()
+    {
+        // 1. Confirmation check
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to approve all pending records?");
+        if (!confirmed) return;
+
+        // 2. Sirf NSBBPO ke liye restriction
+        if (ClientDesign != "NSBBPO") return;
+
+        if (reimbList == null || !reimbList.Any()) return;
+
+        // 3. Filter: Kewal wo records jo 'Pending' hain
+        var pendingItems = reimbList.Where(r => r.Status == "Pending" || string.IsNullOrEmpty(r.Status)).ToList();
+
+        foreach (var item in pendingItems)
+        {
+            // Direct approval logic for NSBBPO
+            await HandleApproval(item);
+        }
+
+        // Refresh the list after bulk approval
+        await LoadReimbursements();
+        StateHasChanged();
+    }
+}

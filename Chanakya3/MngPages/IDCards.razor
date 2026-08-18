@@ -1,0 +1,1201 @@
+﻿@page "/IDCards"
+@layout HomeLayout
+
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject IJSRuntime JS
+@inject NavigationManager NavManager
+
+<h3>ID Cards</h3>
+
+@if (string.IsNullOrEmpty(loggedEmpCode))
+{
+    <div class="alert alert-warning">Checking login...</div>
+}
+else
+{
+    @if (!handoverMode)
+    {
+        <div class="mb-3 pnl-light">
+            <div class="row g-2">
+                <div class="col-md-2">
+                    <label>State</label>
+                    <InputSelect class="form-select" TValue="string" @bind-Value="SelectedState">
+                        <option value="">-- Select State --</option>
+                        @foreach (var s in StateList)
+                        {
+                            <option value="@s">@s</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="col-md-3">
+                    <label>Branch</label>
+                    <InputSelect class="form-select" TValue="int?" @bind-Value="SelectedBranchId" disabled="@(FilteredBranchList?.Count == 0)">
+                        <option value="">-- Select Branch --</option>
+                        @foreach (var b in FilteredBranchList)
+                        {
+                            <option value="@b.BrId">@($"{b.BranchName} ({b.State})")</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="col-md-3">
+                    <label>Designation</label>
+                    <InputSelect class="form-select" TValue="int?" @bind-Value="SelectedDesignId" disabled="@(DesignList?.Count == 0)">
+                        <option value="">-- Select Designation --</option>
+                        @foreach (var d in DesignList)
+                        {
+                            <option value="@d.DesignId">@d.DesignName</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="col-md-4">
+                    <label>Work (Prc)</label>
+                    <InputSelect class="form-select" TValue="int?" @bind-Value="SelectedPrcId">
+                        <option value="">-- All --</option>
+                        @foreach (var p in PrcList)
+                        {
+                            <option value="@p.PrcId">@p.WorkDescription</option>
+                        }
+                    </InputSelect>
+                </div>
+
+            </div>
+
+            <div class="row g-2 mt-2">
+                <div class="col-md-2">
+                    <label>EmpCode</label>
+                    <InputText class="form-control" @bind-Value="EmpCodeFilter" placeholder="Exact EmpCode" />
+                </div>
+                <div class="col-md-2">
+                    <label>EmpName (phonetic)</label>
+                    <InputText class="form-control" @bind-Value="EmpNameFilter" placeholder="Employee name" />
+                </div>
+                <div class="col-md-3">
+                    <label>List Type</label>
+                    <InputSelect class="form-select" @bind-Value="SelectedListType">
+                        <option value="NewOrExpiring">New or Validity Expiring</option>
+                        <option value="ReprintValid">Reprint valid IDCards</option>
+                        <option value="Reissue">Reissue ID Card</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <InputCheckbox class="form-check-input me-2" @bind-Value="ShowApprovedPhotoOnly" />
+                    <label class="form-check-label">Show Employee with Approved Photo</label>
+                </div>
+                <div class="col-md-2 align-self-end">
+                    <button class="btn btn-primary w-100" @onclick="ShowEmployeeList">Show Employee List</button>
+                </div>
+
+            </div>
+        </div>
+
+        <hr />
+
+        <h5>Employee Search Results</h5>
+        @if (EmployeeResults == null)
+        {
+            <p>No results. Click "Show Employee List".</p>
+        }
+        else if (EmployeeResults.Count == 0)
+        {
+            <p>No employees found for the applied filters.</p>
+        }
+        else
+        {
+            <div class="mb-2">
+                <button class="btn btn-sm btn-outline-primary me-1" @onclick="CheckAll" title="Check All">
+                    <i class="far fa-square-check"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-secondary me-1" @onclick="CheckNone" title="Uncheck All">
+                    <i class="far fa-square"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-warning" @onclick="CheckInvert" title="Invert Selection">
+                    <i class="fas fa-retweet"></i>
+                </button>
+            </div>
+            <table class="table table-compact">
+                <thead>
+                    <tr>
+                        <th><input type="checkbox" @onchange="ToggleSelectAll" /></th>
+                        <th>EmpCode</th>
+                        <th>EmpName</th>
+                        <th>Design</th>
+                        <th>State</th>
+                        <th>Branch</th>
+                        <th>DateIss</th>
+                        <th>DateValid</th>
+                        <th>DOJ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in EmployeeResults)
+                    {
+                        <tr>
+                            <td><input type="checkbox" @bind="r.Selected" /></td>
+                            <td>@r.EmpCode</td>
+                            <td>@r.EmpName</td>
+                            <td>@r.DesignName</td>
+                            <td>@r.State</td>
+                            <td>@r.BranchName</td>
+                            <td>@(r.DateIss?.ToString("dd/MM/yyyy") ?? "")</td>
+                            <td>@(r.DateValid?.ToString("dd/MM/yyyy") ?? "")</td>
+                            <td>@(r.Doj?.ToString("dd/MM/yyyy") ?? "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <button class="btn btn-success" @onclick="AddToIdCardPrint">Add To ID Card Print</button>
+        }
+
+        <hr />
+
+        <h5>Queued ID Card Prints</h5>
+        @if (QueuedList == null || QueuedList.Count == 0)
+        {
+            <p>No queued ID card prints.</p>
+        }
+        else
+        {
+            <table class="table table-compact">
+                <thead>
+                    <tr>
+                        <th>EmpCode</th>
+                        <th>EmpName</th>
+                        <th>Design</th>
+                        <th>State</th>
+                        <th>Branch</th>
+                        <th>DateIss</th>
+                        <th>DateValid</th>
+                        <th>DOJ</th>
+                        <th>ListBy</th>
+                        <th>ListDt</th>
+                        <th>Delete</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var q in QueuedList)
+                    {
+                        <tr>
+                            <td>@q.EmpCode</td>
+                            <td>@q.EmpName</td>
+                            <td>@q.DesignName</td>
+                            <td>@q.State</td>
+                            <td>@q.BranchName</td>
+                            <td>@(q.DateIss?.ToString("dd/MM/yyyy") ?? "")</td>
+                            <td>@(q.DateValid?.ToString("dd/MM/yyyy") ?? "")</td>
+                            <td>@(q.Doj?.ToString("dd/MM/yyyy") ?? "")</td>
+                            <td>@q.Listby</td>
+                            <td>@q.Listdt.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>
+                                <button class="btn btn-sm btn-danger" @onclick="() => DeleteFromPrintQueue(q.EmpId)" title="Remove from Queue">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <label class="form-label">Set Validity of the ID Card to:</label>
+            <InputSelect class="form-select" TValue="int?" @bind-Value="SelectedValidityMonths">
+                <option value="">-- Select --</option>
+                <option value="3">3 Month</option>
+                <option value="6">6 Month</option>
+                <option value="12">12 Month</option>
+                <option value="18">18 Month</option>
+                <option value="24">24 Month</option>
+            </InputSelect>
+
+            <button class="btn btn-info mt-2" @onclick="DownloadIdCardPdf" disabled=@isGeneratingPdf>Save PDF</button>
+
+            <p>@prgs</p>
+            <p>@ErrorMessage</p>
+        }
+        <button class="btn btn-secondary mt-2 ms-2" @onclick="OpenPrintListModal">Download Print List</button>
+        <button class="btn btn-secondary mt-2 ms-2" @onclick="EnterHandoverMode">Mark Handover</button>
+    }
+    else
+    {
+        @* Handover mode *@
+        <div class="mb-3 pnl-light">
+            <button class="btn btn-secondary mb-3" @onclick="ExitHandoverMode">Back to Print IDCard</button>
+
+            <div class="mb-3">
+                <label>Enter or paste EmpCodes</label>
+                <InputTextArea class="form-control" @bind-Value="HandoverEmpCodesText" Rows="5" />
+                <div class="mt-2">
+                    <button class="btn btn-primary me-2" @onclick="CheckHandoverEmpCodes">Check</button>
+                    <button class="btn btn-outline-secondary" @onclick="ShowAllHandoverPending">Show All Handover Pending</button>
+                </div>
+            </div>
+
+            @if (HandoverList != null && HandoverList.Count > 0)
+            {
+                <h5>Handover Pending List</h5>
+                <table class="table table-compact">
+                    <thead>
+                        <tr>
+                            <th>EmpCode</th>
+                            <th>EmpName</th>
+                            <th>Design</th>
+                            <th>Branch</th>
+                            <th>DateIss</th>
+                            <th>DateValid</th>
+                            <th>PDFDt</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in HandoverList)
+                        {
+                            <tr>
+                                <td>@r.EmpCode</td>
+                                <td>@r.EmpName</td>
+                                <td>@r.DesignName</td>
+                                <td>@r.BranchName</td>
+                                <td>@(r.DateIss?.ToString("dd/MM/yyyy") ?? "")</td>
+                                <td>@(r.DateValid?.ToString("dd/MM/yyyy") ?? "")</td>
+                                <td>@(r.PDFDt?.ToString("dd/MM/yyyy HH:mm") ?? "")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <button class="btn btn-success" @onclick="MarkHandoverAsync">
+                    Mark Handover (@HandoverList.Count)
+                </button>
+            }
+            else if (handoverChecked)
+            {
+                <p>No matching employees found.</p>
+            }
+
+            <p class="text-danger mt-2">@ErrorMessage</p>
+        </div>
+    }
+}
+
+@if (showPrintListModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Download Print List</h5>
+                    <button type="button" class="btn-close" @onclick="ClosePrintListModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3 d-flex align-items-end">
+                        <div class="me-2 flex-grow-1">
+                            <label>Date From</label>
+                            <InputDate class="form-control" @bind-Value="PrintListFrom" />
+                        </div>
+                        <div class="me-2 flex-grow-1">
+                            <label>Date To</label>
+                            <InputDate class="form-control" @bind-Value="PrintListTo" />
+                        </div>
+                    </div>
+                    <p class="text-danger">@ErrorMessage</p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="ClosePrintListModal">Cancel</button>
+                    <button class="btn btn-primary" @onclick="DownloadPrintListCsv" disabled="@isDownloadingCsv">
+                        @(isDownloadingCsv ? "Downloading..." : "Download CSV")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<script>
+    window.downloadFileFromUrl = async function (url, filename) {
+        try {
+            const response = await fetch(url, { method: 'GET' });
+
+            if (!response.ok) {
+                // Try to read server error text (e.g. "Error generating ID cards: ...")
+                let errorText = '';
+                try {
+                    errorText = await response.text(); // controller returns plain string
+                } catch {
+                    // ignore body read errors
+                }
+
+                const baseMsg = `Download failed. Server responded with ${response.status} ${response.statusText}.`;
+                const fullMsg = errorText
+                    ? `${baseMsg}\n\nDetails: ${errorText}`
+                    : baseMsg;
+
+                console.error(fullMsg);
+                alert(fullMsg);
+                return;
+            }
+
+            const blob = await response.blob();
+            const downloadUrl = window.URL.createObjectURL(blob);
+
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = filename || '';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            window.URL.revokeObjectURL(downloadUrl);
+        } catch (err) {
+            console.error('Download error:', err);
+            alert('Error while downloading file. Please try again or contact support.');
+        }
+    };
+</script>
+
+@code {
+    // injected above
+    private string loggedEmpCode;
+    private int? loggedEmpId;
+
+    // security-driven branches (result of converted SQL) - saved in-memory and used by state/branch UI
+    private List<Branch> SecurityBranches = new();
+    private bool ShowWaitModal = false;
+
+    private List<string> StateList = new();
+    private string _SelectedState;
+    private List<Branch> FilteredBranchList = new();
+    private int? _SelectedBranchId;
+    private string ErrorMessage;
+    private string prgs;
+    private int? SelectedValidityMonths;
+
+    private List<Design> DesignList = new();
+    private int? SelectedDesignId;
+
+    private List<ClPrc> PrcList = new();
+    private int? SelectedPrcId;
+
+    private string EmpCodeFilter;
+    private string EmpNameFilter;
+    private string SelectedListType { get; set; } = "NewOrExpiring";
+
+    private List<EmployeeResult> EmployeeResults;
+    private List<QueuedResult> QueuedList;
+    private System.Timers.Timer progressTimer;
+    private bool isGeneratingPdf = false;
+
+    private bool showPrintListModal = false;
+    private bool isDownloadingCsv = false;
+    private DateTime? PrintListFrom;
+    private DateTime? PrintListTo;
+
+    private bool handoverMode = false;
+    private string HandoverEmpCodesText;
+    private List<HandoverResult> HandoverList;
+    private bool handoverChecked = false;
+    private bool ShowApprovedPhotoOnly = false;
+
+    // On first render check login
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        loggedEmpCode = await JS.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        if (string.IsNullOrWhiteSpace(loggedEmpCode))
+        {
+            NavManager.NavigateTo("/");
+            return;
+        }
+
+        // get logged emp id (if exists)
+        var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == loggedEmpCode);
+        if (emp != null) loggedEmpId = emp.EmpId;
+
+        // --- New: load and save result of the SQL (converted to EF) into SecurityBranches ---
+        await LoadSecurityBranchesAsync();
+
+        await LoadInitialListsAsync();
+        await LoadQueuedListAsync();
+
+        StateHasChanged();
+    }
+
+    // Convert SQL to EF, store result in SecurityBranches
+    private async Task LoadSecurityBranchesAsync()
+    {
+        SecurityBranches = new List<Branch>();
+
+        // Get securities rows for logged employee (may be multiple)
+        if (!loggedEmpId.HasValue)
+        {
+            // no logged id -> no restriction; leave SecurityBranches empty to indicate "all"
+            return;
+        }
+
+        var secs = await DbCntx.Securities.AsNoTracking()
+            .Where(s => s.EmpId == loggedEmpId.Value && s.SecId == 1)
+            .ToListAsync();
+
+        if (secs == null || secs.Count == 0)
+        {
+            // no security rows -> no restriction; use empty meaning "all"
+            return;
+        }
+
+        // If any security entry has Entprise = true, interpret as permitted all branches
+        if (secs.Any(s => s.Entprise))
+        {
+            // leave SecurityBranches empty to mean "all permitted"
+            return;
+        }
+
+        // collect BrId integers from comma-delimited Brids across all security rows
+        var allowedIds = secs
+            .Where(s => !string.IsNullOrWhiteSpace(s.Brids))
+            .SelectMany(s => s.Brids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(t => { int.TryParse(t, out var v); return v; })
+            .Where(v => v > 0)
+            .Distinct()
+            .ToList();
+
+        if (allowedIds.Count == 0)
+        {
+            // nothing explicitly permitted
+            return;
+        }
+
+        // fetch branches for these ids
+        SecurityBranches = await DbCntx.branch.AsNoTracking()
+            .Where(b => allowedIds.Contains(b.BrId) && !b.discon)
+            .ToListAsync();
+    }
+
+    private async Task LoadInitialListsAsync()
+    {
+        // Prc list (all)
+        PrcList = await DbCntx.clPrc.AsNoTracking().OrderBy(p => p.WorkDescription).ToListAsync();
+
+        // populate state + branches from SecurityBranches result (if SecurityBranches has items use it; otherwise use all branches)
+        List<Branch> branches;
+        if (SecurityBranches != null && SecurityBranches.Any())
+        {
+            branches = SecurityBranches;
+        }
+        else
+        {
+            branches = await DbCntx.branch.AsNoTracking().Where(b => !b.discon).ToListAsync();
+        }
+
+        // populate StateList from these branches
+        StateList = branches
+            .Select(b => b.State)
+            .Distinct()
+            .OrderBy(s => s)
+            .ToList();
+
+    }
+    private string SelectedState
+    {
+        get => _SelectedState;
+        set
+        {
+            if (_SelectedState != value)
+            {
+                _SelectedState = value;
+                SelectedBranchId = null;
+                DesignList = new List<Design>();
+                SelectedDesignId = null;
+                if (!string.IsNullOrEmpty(SelectedState) && SecurityBranches != null)
+                {
+                    FilteredBranchList = SecurityBranches.Where(b => b.State == SelectedState).ToList();
+                    StateHasChanged();
+                }
+            }
+        }
+    }
+
+    private int? SelectedBranchId
+    {
+        get => _SelectedBranchId;
+        set
+        {
+            if (_SelectedBranchId != value)
+            {
+                _SelectedBranchId = value;
+                _ = BranchChanged();
+            }
+        }
+    }
+
+    private async Task BranchChanged()
+    {
+        DesignList = new List<Design>();
+        if (SelectedBranchId.HasValue)
+        {
+            var designIds = await DbCntx.Employees.AsNoTracking()
+                .Where(e => e.Brid == SelectedBranchId && e.LvDt == null)
+                .Select(e => e.DesignId)
+                .Distinct()
+                .ToListAsync();
+
+            DesignList = await DbCntx.design.AsNoTracking()
+                .Where(d => designIds.Contains(d.DesignId))
+                .ToListAsync();
+
+            var prcIds = await DbCntx.Employees.AsNoTracking()
+                .Where(e => e.Brid == SelectedBranchId && e.LvDt == null && e.PrcId != null)
+                .Select(e => e.PrcId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            PrcList = await DbCntx.clPrc.AsNoTracking()
+                .Where(p => prcIds.Contains(p.PrcId))
+                .OrderBy(p => p.WorkDescription)
+                .ToListAsync();
+
+            StateHasChanged();
+        }
+    }
+
+    private async Task ShowEmployeeList()
+    {
+        EmployeeResults = new List<EmployeeResult>();
+
+        if (!string.IsNullOrWhiteSpace(EmpCodeFilter))
+        {
+            var e = await DbCntx.Employees
+                .AsNoTracking()
+                .Include(x => x.Branch)
+                .Include(x => x.Design)
+                .Include(x => x.ClPrc)
+                .FirstOrDefaultAsync(x => x.EmpCode == EmpCodeFilter && x.LvDt == null);
+
+            if (e != null)
+            {
+                EmployeeResults.Add(MapToResult(e));
+            }
+        }
+        else
+        {
+            var q = DbCntx.Employees.AsNoTracking()
+                .Include(x => x.Branch)
+                .Include(x => x.Design)
+                .Include(x => x.ClPrc)
+                .Where(x => x.LvDt == null)
+                .AsQueryable();
+
+            if (SelectedBranchId.HasValue)
+                q = q.Where(x => x.Brid == SelectedBranchId.Value);
+
+            if (SelectedDesignId.HasValue)
+                q = q.Where(x => x.DesignId == SelectedDesignId.Value);
+
+            if (SelectedPrcId.HasValue)
+                q = q.Where(x => x.PrcId == SelectedPrcId.Value);
+
+            // ✅ ListType filter
+            var today = DateTime.Today;
+            var dateLimit = today.AddDays(30);
+
+            if (SelectedListType == "NewOrExpiring")
+            {
+                q = q.Where(x => x.DateValid == null || x.DateValid <= dateLimit);
+            }
+            else if (SelectedListType == "ReprintValid")
+            {
+                q = q.Where(x => x.DateValid != null && x.DateValid > dateLimit);
+            }
+            else if (SelectedListType == "Reissue")
+            {
+                // no DateValid filter
+            }
+
+            if (!string.IsNullOrWhiteSpace(EmpNameFilter)
+                && SelectedBranchId.HasValue && SelectedDesignId.HasValue && SelectedPrcId.HasValue)
+            {
+
+                var term = EmpNameFilter.Trim().ToLowerInvariant();
+                q = q.Where(x => (x.EmpName ?? "").ToLower().Contains(term));
+            }
+
+            var employeesInPrintQueue = DbCntx.empIDCardPrint
+                .Where(p => p.PDFdt == null)
+                .Select(p => p.EmpId)
+                .Distinct();
+
+            if (!string.IsNullOrWhiteSpace(EmpNameFilter))
+            {
+                var term = EmpNameFilter.Trim().ToLowerInvariant();
+                q = q.Where(x => (x.EmpName ?? "").ToLower().Contains(term));
+            }
+
+            q = q.Where(x => !employeesInPrintQueue.Contains(x.EmpId));
+
+            if (ShowApprovedPhotoOnly)
+            {
+                var approvedEmpIds = await DbCntx.empRequest
+                    .Where(r => r.RqType == "PH" && r.Approve)
+                    .Select(r => r.EmpId)
+                    .Distinct()
+                    .ToListAsync();
+
+                q = q.Where(x => approvedEmpIds.Contains(x.EmpId));
+            }
+
+            var list = await q.OrderBy(x => x.EmpName).Take(1000).ToListAsync();
+            EmployeeResults = list.Select(MapToResult).ToList();
+        }
+
+        StateHasChanged();
+    }
+
+    private EmployeeResult MapToResult(Employee e)
+    {
+        return new EmployeeResult
+		{
+			EmpId = e.EmpId,
+			EmpCode = e.EmpCode,
+			EmpName = e.EmpName,
+			DesignName = e.Design?.DesignName ?? "",
+			BranchName = e.Branch?.BranchName ?? "",
+			State = e.Branch?.State ?? "",
+			DateIss = e.DateIss,
+			DateValid = e.DateValid,
+			Doj = e.Doj,
+			Selected = false
+		};
+    }
+
+    private void ToggleSelectAll(ChangeEventArgs e)
+    {
+        if (EmployeeResults == null) return;
+        bool isChecked = (bool?)e.Value == true;
+        foreach (var r in EmployeeResults) r.Selected = isChecked;
+    }
+    private void CheckAll()
+    {
+        if (EmployeeResults == null) return;
+        foreach (var r in EmployeeResults) r.Selected = true;
+        StateHasChanged();
+    }
+
+    private void CheckNone()
+    {
+        if (EmployeeResults == null) return;
+        foreach (var r in EmployeeResults) r.Selected = false;
+        StateHasChanged();
+    }
+
+    private void CheckInvert()
+    {
+        if (EmployeeResults == null) return;
+        foreach (var r in EmployeeResults) r.Selected = !r.Selected;
+        StateHasChanged();
+    }
+    private async Task AddToIdCardPrint()
+    {
+        var checkedEmployees = EmployeeResults.Where(x => x.Selected).ToList();
+
+        if (checkedEmployees.Count == 0)
+        {
+            await JS.InvokeVoidAsync("alert", "Please select at least one employee to add to print queue.");
+            return;
+        }
+
+        bool isReprint = SelectedListType == "ReprintValid";
+
+        var newQueueEntries = checkedEmployees.Select(e => new EmpIDCardPrint
+		{
+			EmpId   = e.EmpId,
+			DateValid = e.DateValid,
+			DateIss   = e.DateIss,
+			Listby    = loggedEmpCode,
+			Listdt    = DateTime.Now,
+			Reprint   = isReprint
+		}).ToList();
+
+        try
+        {
+            await DbCntx.empIDCardPrint.AddRangeAsync(newQueueEntries);
+            await DbCntx.SaveChangesAsync();
+
+			var addedIds = newQueueEntries.Select(e => e.EmpId).ToHashSet();
+			EmployeeResults.RemoveAll(e => addedIds.Contains(e.EmpId));
+
+			await LoadQueuedListAsync();
+
+			await JS.InvokeVoidAsync("alert",
+				$"Successfully added {checkedEmployees.Count} employee(s) to the print queue.");
+		}
+		catch (DbUpdateException dbEx)
+		{
+			// Log detailed exception somewhere if needed
+			ErrorMessage = $"Database error while adding to print queue: {dbEx.InnerException?.Message ?? dbEx.Message}";
+			await JS.InvokeVoidAsync("alert",
+				"Database rejected the change, possibly due to a trigger or constraint. Please contact support.");
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Error adding to print queue: {ex.Message}");
+			await JS.InvokeVoidAsync("alert", "An error occurred while adding employees to the print queue.");
+		}
+		finally
+		{
+			StateHasChanged();
+		}
+	}
+
+	private async Task LoadQueuedListAsync()
+	{
+		QueuedList = await DbCntx.empIDCardPrint
+			.AsNoTracking()
+			.Join(DbCntx.Employees, p => p.EmpId, e => e.EmpId, (p, e) => new { p, e })
+			.Join(DbCntx.branch, pe => pe.e.Brid, b => b.BrId, (pe, b) => new { pe.p, pe.e, b })
+			.Join(DbCntx.design, peb => peb.e.DesignId, d => d.DesignId, (peb, d) => new { peb.p, peb.e, peb.b, d })
+			.Where(x => x.p.PDFdt == null)
+			.Select(x => new QueuedResult
+			{
+				EmpId = x.e.EmpId,
+				EmpCode = x.e.EmpCode,
+				EmpName = x.e.EmpName,
+				DesignName = x.d.DesignName,
+				State = x.b.State,
+				BranchName = x.b.BranchName,
+				DateIss = x.e.DateIss,
+				DateValid = x.e.DateValid,
+				Doj = x.e.Doj,
+				Listby = x.p.Listby,
+				Listdt = x.p.Listdt
+			})
+			.OrderByDescending(x => x.Listdt)
+			.ToListAsync();
+	}
+	private async Task DeleteFromPrintQueue(int empId)
+	{
+		try
+		{
+			var entityToDelete = await DbCntx.empIDCardPrint.FindAsync(empId);
+
+			if (entityToDelete != null)
+			{
+				DbCntx.empIDCardPrint.Remove(entityToDelete);
+				await DbCntx.SaveChangesAsync();
+				QueuedList.RemoveAll(q => q.EmpId == empId);
+				await ShowEmployeeList();
+			}
+			else
+			{
+				await JS.InvokeVoidAsync("alert", $"Error: Employee {empId} not found in the print queue.");
+			}
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Error deleting from print queue: {ex.Message}");
+			await JS.InvokeVoidAsync("alert", "An error occurred while removing the employee from the print queue.");
+		}
+		finally
+		{
+			StateHasChanged();
+		}
+	}
+    private DotNetObjectReference<IDCards>? _dotNetRef;
+	private async Task DownloadIdCardPdf()
+	{
+		var url = string.Empty;
+		try
+		{
+			if (string.IsNullOrEmpty(loggedEmpCode))
+			{
+				await JS.InvokeVoidAsync("alert", "No logged in employee code found.");
+				return;
+			}
+
+			if (!SelectedValidityMonths.HasValue)
+			{
+				await JS.InvokeVoidAsync("alert", "Please select a validity period before saving PDF.");
+				return;
+			}
+
+			var today = DateTime.Today;
+
+			// ✅ only change validity where Reprint == false
+			var empPrints = DbCntx.empIDCardPrint
+				.Where(p => p.Listby == loggedEmpCode && p.PDFdt==null && !p.Reprint)
+				.ToList();
+
+			foreach (var print in empPrints)
+			{
+				print.DateIss = today;
+				print.DateValid = today.AddMonths(SelectedValidityMonths.Value);
+				DbCntx.Update(print);
+			}
+			await DbCntx.SaveChangesAsync();
+
+			var baseUri = NavManager.BaseUri.TrimEnd('/');
+			url = $"{baseUri}/api/Files/DownloadIdCardPdf?PDFUser={Uri.EscapeDataString(loggedEmpCode)}";
+			prgs = "PDF generation started...";
+			isGeneratingPdf = true;
+			StateHasChanged();
+			StartProgressTimer();
+
+			try
+			{
+                await JS.InvokeVoidAsync("downloadFileFromUrl", url, $"{loggedEmpCode}_IDCards.pdf", _dotNetRef);
+			}
+			catch (JSException jsEx)
+			{
+				ErrorMessage = $"Browser download error: {jsEx.Message}";
+				await JS.InvokeVoidAsync("alert", "Unable to start file download in the browser. Please try again.");
+			}
+		}
+		catch (HttpRequestException httpEx)
+		{
+			ErrorMessage = $"Server error while preparing PDF: {url}\r\n{httpEx.Message}";
+			await JS.InvokeVoidAsync("alert", "Server error while generating PDF. Please contact support.");
+		}
+		catch (Exception ex)
+		{
+			ErrorMessage = $"Error downloading PDF: {url} \r\n {ex.Message} \r\n {ex.StackTrace}";
+			await JS.InvokeVoidAsync("alert", "Unexpected error while generating/downloading PDF.");
+		}
+	}
+    [JSInvokable]
+    public async Task OnDownloadComplete(bool success, string? message)
+    {
+        if (success)
+        {
+            await JS.InvokeVoidAsync("alert", "Download completed successfully!");
+        }
+        else
+        {
+            await JS.InvokeVoidAsync("alert", $"Download failed: {message}");
+        }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+    }
+
+	private void StartProgressTimer()
+	{
+		// Dispose old timer if exists
+		progressTimer?.Dispose();
+
+		progressTimer = new System.Timers.Timer(2000); // tick every 2 seconds
+		progressTimer.Elapsed += async (sender, e) => await OnProgressTick();
+		progressTimer.AutoReset = true;
+		progressTimer.Enabled = true;
+	}
+	private async Task OnProgressTick()
+	{
+		await InvokeAsync(async () =>
+		{
+			var dbprgs = await DbCntx.Set<IcardPdfProgress>().AsNoTracking().FirstOrDefaultAsync(p => p.EmpCode == loggedEmpCode);
+			if (dbprgs == null)
+			{
+				progressTimer?.Stop();
+				progressTimer?.Dispose();
+				progressTimer = null;
+				prgs = "";
+				isGeneratingPdf = false;
+				StateHasChanged();
+				return;
+			}
+			else if (dbprgs.Printed >= dbprgs.ToPrint)
+			{
+				progressTimer?.Stop();
+				progressTimer?.Dispose();
+				progressTimer = null;
+				isGeneratingPdf = false;
+
+				var empPrints = DbCntx.empIDCardPrint
+					.Where(p => p.Listby == loggedEmpCode && p.PDFdt == null)
+					.ToList();
+
+				foreach (var print in empPrints)
+				{
+					print.PDFdt = DateTime.Now;
+					DbCntx.Update(print);
+				}
+				await DbCntx.SaveChangesAsync();
+				await LoadQueuedListAsync();
+				prgs = "PDF generation completed.";
+				
+				StateHasChanged();
+				return;
+			}
+			else
+			{
+				prgs = $"PDF processed {dbprgs.Printed} of {dbprgs.ToPrint}";
+				StateHasChanged();
+			}
+		});
+	}
+
+	private void OpenPrintListModal()
+    {
+        ErrorMessage = string.Empty;
+        if (!PrintListFrom.HasValue) PrintListFrom = DateTime.Today;
+        if (!PrintListTo.HasValue) PrintListTo = DateTime.Today;
+        showPrintListModal = true;
+    }
+
+    private void ClosePrintListModal()
+    {
+        showPrintListModal = false;
+        isDownloadingCsv = false;
+        StateHasChanged();
+    }
+
+    private async Task DownloadPrintListCsv()
+    {
+        if (!PrintListFrom.HasValue || !PrintListTo.HasValue)
+        {
+            ErrorMessage = "Please select both Date From and Date To.";
+            return;
+        }
+
+        if (PrintListFrom > PrintListTo)
+        {
+            ErrorMessage = "Date From cannot be after Date To.";
+            return;
+        }
+
+        try
+        {
+            isDownloadingCsv = true;
+            ErrorMessage = string.Empty;
+
+            var frm = PrintListFrom.Value.Date;
+            var to = PrintListTo.Value.Date.AddDays(1).AddTicks(-1);
+
+            var data = await (
+                from id in DbCntx.empIDCardPrint
+                join e in DbCntx.Employees on id.EmpId equals e.EmpId
+                join b in DbCntx.branch on e.Brid equals b.BrId
+                join d in DbCntx.design on e.DesignId equals d.DesignId
+                join p in DbCntx.clPrc on e.PrcId equals p.PrcId into prcJoin
+                from p in prcJoin.DefaultIfEmpty()
+                where id.Listby == loggedEmpCode
+                      && id.Listdt >= frm
+                      && id.Listdt <= to
+                select new
+                {
+                    e.EmpCode,
+                    e.EmpName,
+                    DesignName = d.DesignName,
+                    BranchName = b.BranchName,
+                    WorkDescription = p != null ? p.WorkDescription : string.Empty,
+                    DateIss = id.DateIss,
+                    ValidTill = id.DateValid,
+                    PDFDt = id.PDFdt
+                }).AsNoTracking().ToListAsync();
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("EmpCode,EmpName,DesignName,BranchName,WorkDescription,DateIss,ValidTill,PDFDt");
+            foreach (var row in data)
+            {
+                string Csv(string v) =>
+                    "\"" + (v ?? string.Empty).Replace("\"", "\"\"") + "\"";
+
+                sb.AppendLine(string.Join(",",
+                    Csv(row.EmpCode),
+                    Csv(row.EmpName),
+                    Csv(row.DesignName),
+                    Csv(row.BranchName),
+                    Csv(row.WorkDescription),
+                    Csv(row.DateIss?.ToString("yyyy-MM-dd") ?? ""),
+                    Csv(row.ValidTill?.ToString("yyyy-MM-dd") ?? ""),
+                    Csv(row.PDFDt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "")
+                ));
+            }
+
+            var bytes = System.Text.Encoding.UTF8.GetBytes(sb.ToString());
+            var base64 = Convert.ToBase64String(bytes);
+            var fileName = $"{loggedEmpCode}_PrintList_{frm:yyyyMMdd}_{to:yyyyMMdd}.csv";
+
+            await JS.InvokeVoidAsync("downloadFileFromUrl",
+                $"data:text/csv;base64,{base64}",
+                fileName);
+
+            showPrintListModal = false;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error downloading CSV: {ex.Message}";
+        }
+        finally
+        {
+            isDownloadingCsv = false;
+            StateHasChanged();
+        }
+    }
+
+	class EmployeeResult
+	{
+		public int EmpId { get; set; }
+		public string EmpCode { get; set; }
+		public string EmpName { get; set; }
+		public string DesignName { get; set; }
+		public string BranchName { get; set; }
+		public string State { get; set; }
+		public DateTime? DateIss { get; set; }
+		public DateTime? DateValid { get; set; }
+		public DateTime? Doj { get; set; }
+		public bool Selected { get; set; }
+	}
+
+	class QueuedResult
+	{
+		public int EmpId { get; set; }
+		public string EmpCode { get; set; }
+		public string EmpName { get; set; }
+		public string DesignName { get; set; }
+		public string State { get; set; }
+		public string BranchName { get; set; }
+		public DateTime? DateIss { get; set; }
+		public DateTime? DateValid { get; set; }
+		public DateTime? Doj { get; set; }
+		public string Listby { get; set; }
+		public DateTime Listdt { get; set; }
+	}
+
+    private void EnterHandoverMode()
+    {
+        ErrorMessage = string.Empty;
+        HandoverEmpCodesText = string.Empty;
+        HandoverList = new();
+        handoverChecked = false;
+        handoverMode = true;
+        showPrintListModal = false;
+    }
+
+    private void ExitHandoverMode()
+    {
+        handoverMode = false;
+        HandoverEmpCodesText = string.Empty;
+        HandoverList = null;
+        handoverChecked = false;
+    }
+
+    private async Task CheckHandoverEmpCodes()
+    {
+        ErrorMessage = string.Empty;
+        handoverChecked = true;
+        HandoverList = new();
+
+        if (string.IsNullOrWhiteSpace(HandoverEmpCodesText))
+        {
+            ErrorMessage = "Please enter EmpCodes.";
+            return;
+        }
+
+        // parse EmpCodes separated by space, comma, semicolon, or newline
+        var codes = HandoverEmpCodesText
+            .Split(new[] { '\r', '\n', ',', ';', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(c => c.Trim())
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct()
+            .ToList();
+
+        if (codes.Count == 0)
+        {
+            ErrorMessage = "No valid EmpCodes found.";
+            return;
+        }
+
+        var data = await (
+            from id in DbCntx.empIDCardPrint
+            join e in DbCntx.Employees on id.EmpId equals e.EmpId
+            join b in DbCntx.branch on e.Brid equals b.BrId
+            join d in DbCntx.design on e.DesignId equals d.DesignId
+            where id.HandOverDt == null
+                  && id.PDFdt != null
+                  && id.Listby == loggedEmpCode
+                  && codes.Contains(e.EmpCode)
+            select new HandoverResult
+            {
+                EmpId = e.EmpId,
+                EmpCode = e.EmpCode,
+                EmpName = e.EmpName,
+                DesignName = d.DesignName,
+                BranchName = b.BranchName,
+                DateIss = id.DateIss,
+                DateValid = id.DateValid,
+                PDFDt = id.PDFdt
+            }).AsNoTracking().ToListAsync();
+
+        HandoverList = data;
+    }
+
+    private async Task ShowAllHandoverPending()
+    {
+        ErrorMessage = string.Empty;
+        handoverChecked = true;
+
+        var data = await (
+            from id in DbCntx.empIDCardPrint
+            join e in DbCntx.Employees on id.EmpId equals e.EmpId
+            join b in DbCntx.branch on e.Brid equals b.BrId
+            join d in DbCntx.design on e.DesignId equals d.DesignId
+            where id.PDFdt != null && id.HandOverDt == null
+            select new HandoverResult
+            {
+                EmpId = e.EmpId,
+                EmpCode = e.EmpCode,
+                EmpName = e.EmpName,
+                DesignName = d.DesignName,
+                BranchName = b.BranchName,
+                DateIss = id.DateIss,
+                DateValid = id.DateValid,
+                PDFDt = id.PDFdt
+            }).AsNoTracking().ToListAsync();
+
+        HandoverList = data;
+    }
+
+    private async Task MarkHandoverAsync()
+    {
+        ErrorMessage = string.Empty;
+        if (HandoverList == null || HandoverList.Count == 0)
+        {
+            ErrorMessage = "No employees to mark as handed over.";
+            return;
+        }
+
+        var count = HandoverList.Count;
+        var confirm = await JS.InvokeAsync<bool>("confirm",
+            $"Do you want to mark {count} employee(s) as ID Card received?");
+        if (!confirm) return;
+
+        var empIds = HandoverList.Select(h => h.EmpId).Distinct().ToList();
+        var now = DateTime.Now;
+
+        var rows = DbCntx.empIDCardPrint
+            .Where(id => empIds.Contains(id.EmpId) && id.HandOverDt == null && id.PDFdt != null)
+            .ToList();
+
+        foreach (var r in rows)
+        {
+            r.HandOverDt = now;
+            DbCntx.Update(r);
+        }
+
+        await DbCntx.SaveChangesAsync();
+
+        await JS.InvokeVoidAsync("alert", $"{rows.Count} employee(s) marked as ID Card received.");
+
+        HandoverList = null;
+        handoverChecked = false;
+    }
+
+    class HandoverResult
+    {
+        public int EmpId { get; set; }
+        public string EmpCode { get; set; }
+        public string EmpName { get; set; }
+        public string DesignName { get; set; }
+        public string BranchName { get; set; }
+        public DateTime? DateIss { get; set; }
+        public DateTime? DateValid { get; set; }
+        public DateTime? PDFDt { get; set; }
+    }
+}

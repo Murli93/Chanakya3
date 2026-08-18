@@ -1,0 +1,262 @@
+﻿@page "/exceptonApprove"
+@using Chanakya3.Data
+@layout HomeLayout
+@inject Chanakya3.Data.DbCntx DbCntx
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+
+<div class="card-header bg-primary text-white">
+    <h4 class="mb-0">Employee Exceptions</h4>
+</div>
+
+<div class="card-body">
+    @if (exceptions == null)
+    {
+        <div class="d-flex justify-content-center align-items-center py-4">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="ms-3 mb-0">Loading exceptions...</p>
+        </div>
+    }
+    else if (!exceptions.Any())
+    {
+        <div class="alert alert-info text-center" role="alert">
+            <p class="mb-0">No exceptions found.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover table-striped table-bordered align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Employee</th>
+                        <th>Type</th>
+                        <th>Remark</th>
+                        <th>AeId</th>
+                        <th class="text-center">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var ex in exceptions)
+                    {
+                        <tr>
+                            <td>@ex.Dt?.ToString("dd MMM yyyy")</td>
+                            <td>@ex.EmpName</td>
+                            <td>@ex.AttType</td>
+                            <td>@ex.Remark</td>
+                            <td>@ex.AeId</td>
+                            <td class="text-center">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => SelectException(ex)">
+                                    Select
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@* Approve Exception Section *@
+@if (selectedException != null)
+{
+    <div class="card shadow-sm mt-4">
+        <div class="card-header bg-success text-white">
+            <h4 class="mb-0">Approve Exception</h4>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-2">
+                    <p class="mb-1"><b>Aeid:</b> @selectedException.AeId</p>
+                              
+                </div>
+                <div class="col-2">
+                    <p class="mb-1"><b>Date:</b> @selectedException.Dt?.ToString("dd MMM yyyy")</p>
+                </div>
+                <div class="col-3">
+                    <p class="mb-1"><b>Employee:</b> @selectedException.EmpName</p>
+                    
+                </div>
+                <div class="col-2">
+                    <p class="mb-1"><b>Type:</b> @selectedException.AttType</p>
+                </div>
+                <div class="col-4">
+                    <p class="mb-1"><b>Remark:</b> @selectedException.Remark</p>
+                </div>
+            </div>
+
+            <hr class="my-4">
+            <div class="row g-3">
+            <div class="col-md-3">
+                <label for="apprvType" class="form-label fw-bold">Approve Type:</label>
+                <InputSelect @bind-value="approveType" class="form-select" id="apprvType">
+                    <option value="">-- Select Type --</option>
+                    @foreach (var type in approveTypes)
+                    {
+                        <option value="@type.Itemid">@type.ItemText</option>
+                    }
+                </InputSelect>
+            </div>
+
+            <div class="col-md-3">
+                <label for="aprvRemark" class="form-label fw-bold">Remark for Approval:</label>
+                <InputText @bind-Value="aprvExceptionRequest.Remark" class="form-control" id="aprvRemark" rows="3" placeholder="Enter remark"></InputText>
+               @*  <ValidationMessage For="@(() => aprvExceptionRequest.Remark)" class="text-danger" /> *@
+            </div>
+            </div>
+            <button class="btn btn-success mt-3" @onclick="ApproveException" disabled="@string.IsNullOrEmpty(approveType)">
+                <i class="bi bi-save me-2"></i> Save Approval
+            </button>
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <div class="alert alert-info mt-3" role="alert">@message</div>
+            }
+        </div>
+    </div>
+}
+@code {
+
+
+
+    private AprvExceptionRequest aprvExceptionRequest = new();
+    private List<Chanakya3.Data.ExceptionPendingRecord> exceptions;
+    private List<Chanakya3.Data.ExceptionAprvTypeItem> approveTypes;
+    private Chanakya3.Data.ExceptionPendingRecord selectedException;
+    private string approveType;
+    private string empCode;
+    private string message;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // This ensures the client-side specific logic runs only once
+            // after the component has fully rendered in the browser.
+
+            Console.WriteLine("OnAfterRenderAsync: First render, initializing client-side data.");
+             // Keep loading state active
+            StateHasChanged(); // Force UI update to show loader
+
+            try
+            {
+                // 1. Get empCode from localStorage
+                empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+                Console.WriteLine($"OnAfterRenderAsync: Retrieved EmpCode: '{empCode ?? "null/empty"}'");
+
+                // 2. Validate empCode
+                if (string.IsNullOrWhiteSpace(empCode))
+                {
+                    Console.WriteLine("OnAfterRenderAsync: EmpCode is null or empty. Redirecting to login.");
+                    NavigationManager.NavigateTo("/login", forceLoad: true);
+                    return; // Exit early if redirecting
+                }
+
+                // 3. Set empCode for the new exception form
+                aprvExceptionRequest.Empcode = empCode;
+
+                // 4. Load exception types
+                approveTypes = await DbCntx.GetExceptionAprvTypesAsync();
+                exceptions = await DbCntx.GetPenExceptionsAsync(empCode);
+                Console.WriteLine($"OnAfterRenderAsync: Loaded {approveTypes.Count} exception types.");
+
+                // 5. Load initial exception records
+                exceptions = await DbCntx.GetPenExceptionsAsync(empCode);//await GetExceptionRecords();exceptions = await DbCntx.GetPenExceptionsAsync(empCode); // This method internally handles its own loading flags and StateHasChanged
+
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Error during OnAfterRenderAsync initialization: {ex.Message}");
+                // Optionally display a user-friendly error message on the page
+                message = "An error occurred while loading page data. Please try again.";
+                
+            }
+            finally
+            {
+                // Mark as initialized
+                 // Turn off global loading once everything is attempted
+                StateHasChanged(); // Final re-render to display data or "no records" message
+            }
+        }
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        // empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        // if (!string.IsNullOrEmpty(empCode))
+        // {
+        //     exceptions = await DbCntx.GetPenExceptionsAsync(empCode);
+        //     approveTypes = await DbCntx.GetExceptionAprvTypesAsync();
+        // }
+    }
+
+    private void SelectException(Chanakya3.Data.ExceptionPendingRecord ex)
+    {
+        selectedException = ex;
+
+        message = "";
+    }
+
+    private async Task ApproveException()
+    {
+        if (string.IsNullOrWhiteSpace(empCode))
+        {
+            message = "Authentication code missing. Please log in again.";
+            NavigationManager.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        if (selectedException == null || string.IsNullOrEmpty(approveType))
+        {
+            message = "Please select an exception and approve type.";
+            return;
+        }
+
+        // Set request values from selected exception
+        aprvExceptionRequest.Empcode = empCode;
+        aprvExceptionRequest.Aeid = selectedException.AeId;
+        //aprvExceptionRequest.Remark = selectedException.Remark ?? "";
+        aprvExceptionRequest.Date = selectedException.Dt ?? DateTime.Now;
+
+        // Approve type should be int
+        if (!int.TryParse(approveType, out int approveTypeInt))
+        {
+            message = "Invalid approve type.";
+            return;
+        }
+        aprvExceptionRequest.approveType = approveTypeInt;
+
+        try
+        {
+            await DbCntx.Database.ExecuteSqlRawAsync(
+                "EXEC ErpEmpAttExcp_ApprovedNew @AprvTy={0},@AprvRemark={1}, @UserId={2},@Aeid={3}",
+                aprvExceptionRequest.approveType,
+                aprvExceptionRequest.Remark,
+                aprvExceptionRequest.Empcode,
+                aprvExceptionRequest.Aeid);
+
+            message = $"Exception {approveTypes.FirstOrDefault(t => t.Itemid == aprvExceptionRequest.approveType)?.ItemText} for {selectedException.EmpName} on {selectedException.Dt?.ToString("dd MMM yyyy")} submitted.";
+
+            // Refresh the list
+            exceptions = await DbCntx.GetPenExceptionsAsync(empCode);
+            selectedException = null;
+            approveType = "";
+        }
+        catch (Exception ex)
+        {
+            message = $"Error Exception Request: {ex.Message}";
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+}
+
+

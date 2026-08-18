@@ -1,0 +1,701 @@
+﻿@page "/clientleave"
+@layout ClientModule.ClientLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+@inject NavigationManager Navigation
+
+
+<h3 class="card-title">Leave Management</h3>
+
+@*@if (!string.IsNullOrEmpty(debugMessage))
+ {
+    <div class="alert alert-info small mb-3">@debugMessage</div>
+} *@
+
+<div class="row mb-3">
+    <div class="col-auto">
+        <label class="form-label mb-1">Month</label>
+        <select class="form-select" @bind="SelectedMonthOffset">
+            <option value="0">This Month</option>
+            <option value="-1">Previous Month</option>
+        </select>
+    </div>
+
+    <div class="col-auto">
+        <label class="form-label mb-1">Filter</label>
+        <br />
+        <div class="btn-group" role="group">
+            <button class="btn @(selectedStatus == LeaveStatus.Pending ? "btn-outline-primary active" : "btn-outline-secondary")" @onclick="() => SetStatus(LeaveStatus.Pending)">Pending</button>
+            <button class="btn @(selectedStatus == LeaveStatus.Approved ? "btn-outline-success active" : "btn-outline-secondary")" @onclick="() => SetStatus(LeaveStatus.Approved)">Approved</button>
+            <button class="btn @(selectedStatus == LeaveStatus.Rejected ? "btn-outline-danger active" : "btn-outline-secondary")" @onclick="() => SetStatus(LeaveStatus.Rejected)">Rejected</button>
+        </div>
+    </div>
+
+    <div class="col text-end">
+        <label class="form-label mb-1">&nbsp;</label>
+        <div>
+            <button class="btn btn-sm btn-outline-primary" @onclick="LoadLeaves">
+                Refresh
+            </button>
+        </div>
+    </div>
+</div>
+
+@if (!showDetails)
+{
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered mb-0 align-middle" style="font-size: 0.9rem">
+                    <thead class="table-light">
+                        <tr>
+                            <th>EmpCode</th>
+                            <th>EmpName</th>
+                            <th>City</th>
+                            <th>DateFrom</th>
+                            <th>DateTo</th>
+                            <th>LeaveType</th>
+                            <th>Remark</th>
+                            <th>Approve/Reject</th>
+                            <th>ApproveDate</th>
+                            <th>ApproveBy</th>
+                            <th class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (isLoading)
+                        {
+                            <tr>
+                                <td colspan="11" class="text-center py-4">
+                                    <div class="spinner-border text-primary" role="status"></div>
+                                    <div class="mt-2">Loading...</div>
+                                </td>
+                            </tr>
+                        }
+                        else if (leaveList == null || !leaveList.Any())
+                        {
+                            <tr>
+                                <td colspan="11" class="text-center py-4">
+                                    <div class="alert alert-info mb-0">No leave records found for the selected month / filter.</div>
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in leaveList)
+                            {
+                                <tr>
+                                    <td>@item.EmpCode</td>
+                                    <td>@item.EmpName</td>
+                                    <td>@item.City</td>
+                                    <td>@item.DateFrom?.ToString("yyyy-MM-dd")</td>
+                                    <td>@item.DateTo?.ToString("yyyy-MM-dd")</td>
+                                    <td>@item.LeaveType</td>
+                                    <td>@item.Remark</td>
+                                    <td>
+                                        @if (item.AprvStatus == 1)
+                                        {
+                                            <span class="badge bg-success">Approved</span>
+                                        }
+                                        else if (item.AprvStatus == 2)
+                                        {
+                                            <span class="badge bg-danger">Rejected</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">Pending</span>
+                                        }
+                                    </td>
+                                    <td>@(item.AprvDt?.ToString("yyyy-MM-dd HH:mm") ?? "")</td>
+                                    <td>@item.AprvBy</td>
+                                    <td class="text-center">
+                                        <div class="d-inline-flex align-items-center gap-1">
+                                            <button class="btn btn-sm btn-outline-secondary" @onclick="async () => await ViewDetails(item.Lvid)" title="View" aria-label="View" disabled="@processing.Contains(item.Lvid)">
+                                                <i class="fa fa-eye" aria-hidden="true"></i>
+                                            </button>
+
+                                            @if (item.AprvStatus == null || item.AprvStatus == 0)
+                                            {
+                                                <button class="btn btn-sm btn-outline-success" @onclick="async () => await ApproveLeave(item.Lvid)" title="Approve" aria-label="Approve" disabled="@processing.Contains(item.Lvid)">
+                                                    @if (processing.Contains(item.Lvid))
+                                                    {
+                                                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <i class="fa fa-check" aria-hidden="true"></i>
+                                                    }
+                                                </button>
+
+                                                <button class="btn btn-sm btn-outline-danger" @onclick="async () => await RejectLeave(item.Lvid)" title="Reject" aria-label="Reject" disabled="@processing.Contains(item.Lvid)">
+                                                    @if (processing.Contains(item.Lvid))
+                                                    {
+                                                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <i class="fa fa-x" aria-hidden="true"></i>
+                                                    }
+                                                </button>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card shadow-sm">
+        <div class="card-body">
+            @if (selectedLeaveDetails != null)
+            {
+                <h5>Leave Details</h5>
+                <dl class="row">
+                    <dt class="col-sm-3">EmpCode</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.EmpCode</dd>
+
+                    <dt class="col-sm-3">EmpName</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.EmpName</dd>
+
+                    <dt class="col-sm-3">City</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.City</dd>
+
+                    <dt class="col-sm-3">DateFrom</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.DateFrom?.ToString("yyyy-MM-dd")</dd>
+
+                    <dt class="col-sm-3">DateTo</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.DateTo?.ToString("yyyy-MM-dd")</dd>
+
+                    <dt class="col-sm-3">LeaveType</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.LeaveType</dd>
+
+                    <dt class="col-sm-3">Remark</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.Remark</dd>
+
+                    <dt class="col-sm-3">Approve Status</dt>
+                    <dd class="col-sm-9">
+                        @if (selectedLeaveDetails.AprvStatus == 1)
+                        {
+                            <span class="badge bg-success">Approved</span>
+                        }
+                        else if (selectedLeaveDetails.AprvStatus == 2)
+                        {
+                            <span class="badge bg-danger">Rejected</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-warning text-dark">Pending</span>
+                        }
+                    </dd>
+
+                    <dt class="col-sm-3">Approve Date</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.AprvDt?.ToString("yyyy-MM-dd HH:mm")</dd>
+
+                    <dt class="col-sm-3">Approve By</dt>
+                    <dd class="col-sm-9">@selectedLeaveDetails.AprvBy</dd>
+                </dl>
+
+                <div class="d-flex gap-2">
+                    @if (selectedLeaveDetails.AprvStatus == null || selectedLeaveDetails.AprvStatus == 0)
+                    {
+                        <button class="btn btn-success" @onclick="async () => await ApproveLeave(selectedLeaveDetails.Lvid)" disabled="@processing.Contains(selectedLeaveDetails.Lvid)">
+                            @if (processing.Contains(selectedLeaveDetails.Lvid))
+                            {
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                            }
+                            else
+                            {
+                                <i class="fa fa-check" aria-hidden="true"></i>
+                            }
+                        </button>
+
+                        <button class="btn btn-danger" @onclick="async () => await RejectLeave(selectedLeaveDetails.Lvid)" disabled="@processing.Contains(selectedLeaveDetails.Lvid)">
+                            @if (processing.Contains(selectedLeaveDetails.Lvid))
+                            {
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                            }
+                            else
+                            {
+                                <i class="fa fa-x" aria-hidden="true"></i>
+                            }
+                        </button>
+                    }
+
+                    <button class="btn btn-outline-secondary ms-auto" @onclick="BackToList">Back to list</button>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-warning mb-0">Selected leave not found.</div>
+                <div class="mt-2">
+                    <button class="btn btn-outline-secondary" @onclick="BackToList">Back to list</button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    // Local display model
+    private sealed class LeaveViewRecord
+    {
+        public int Lvid { get; init; }
+        public string? EmpCode { get; init; }
+        public string? EmpName { get; init; }
+        public string? City { get; init; }
+        public DateTime? DateFrom { get; init; }
+        public DateTime? DateTo { get; init; }
+        public string? LeaveType { get; init; }
+        public string? Remark { get; init; }
+        public int? AprvStatus { get; init; } // 1 = Approved, 2 = Rejected, null/0 = Pending
+        public DateTime? AprvDt { get; init; }
+        public string? AprvBy { get; init; }
+    }
+
+    private enum LeaveStatus { Pending = 0, Approved = 1, Rejected = 2 }
+
+    private List<LeaveViewRecord>? leaveList;
+    private bool isLoading;
+    private int selectedMonthOffsetBacking = 0; // backing field
+    private LeaveStatus selectedStatus = LeaveStatus.Pending;
+
+    // quick debug info
+    private string debugMessage = "";
+    private int debugTotalLeaves = 0;
+    private int debugLeavesInRange = 0;
+    private List<(int Lvid, DateTime? DateF, DateTime? Dt, int? EmpId, int? LvTy)> debugSamples = new();
+
+    // If you have a client-provided mapping for leave type IDs -> names,
+    // populate this dictionary (e.g. from configuration or a JSON file).
+    // For now it's empty and we fall back to a numeric label.
+    private readonly Dictionary<int, string> leaveTypeLookup = new();
+
+    // Bound property triggers LoadLeaves when changed (avoids duplicate onchange attribute)
+    private int SelectedMonthOffset
+    {
+        get => selectedMonthOffsetBacking;
+        set
+        {
+            if (selectedMonthOffsetBacking != value)
+            {
+                selectedMonthOffsetBacking = value;
+                _ = LoadLeaves();
+            }
+        }
+    }
+
+    // UI state for details view and processing indicator
+    private bool showDetails;
+    private LeaveViewRecord? selectedLeaveDetails;
+    private readonly HashSet<int> processing = new();
+
+    private int targetClgId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            if (string.IsNullOrWhiteSpace(cookieValue) || string.IsNullOrWhiteSpace(cookieValue))
+            {
+                Navigation.NavigateTo("/clientlogin", true);
+                return;
+            }
+            if (int.TryParse(cookieValue, out int cid))
+            {
+                targetClgId = cid; 
+                await LoadLeaves();
+            }
+        }
+    }
+
+    private void SetStatus(LeaveStatus status)
+    {
+        selectedStatus = status;
+        _ = LoadLeaves();
+    }
+
+    private string MapLeaveType(int? lvTy)
+    {
+        if (!lvTy.HasValue) return string.Empty;
+        if (leaveTypeLookup.TryGetValue(lvTy.Value, out var text))
+            return text;
+        // fallback: display numeric type with a prefix so it's obvious
+        return $"Type {lvTy.Value}";
+    }
+
+    private async Task LoadLeaves()
+    {
+        isLoading = true;
+        leaveList = null;
+        debugMessage = "";
+        debugSamples.Clear();
+        StateHasChanged();
+
+        try
+        {
+            var now = DateTime.Today;
+            var target = new DateTime(now.Year, now.Month, 1).AddMonths(SelectedMonthOffset);
+            var start = target;
+            var end = target.AddMonths(1).AddTicks(-1);
+
+            // debug: total rows in client LeaveApp table
+            debugTotalLeaves = await DBCntxClient.LeaveApp.AsNoTracking().CountAsync();
+
+            // debug: how many have effectiveFrom in the selected month (no join)
+            debugLeavesInRange = await DBCntxClient.LeaveApp
+                .AsNoTracking()
+                .Where(l => (l.DateF ?? l.Dt) != null && (l.DateF ?? l.Dt) >= start && (l.DateF ?? l.Dt) <= end)
+                .CountAsync();
+
+            // debug: sample rows (first 10) including LvTy
+            debugSamples = (await DBCntxClient.LeaveApp
+                .AsNoTracking()
+                .OrderByDescending(l => l.DateF ?? l.Dt)
+                .Select(l => new { l.Lvid, l.DateF, l.Dt, l.EmpId, l.LvTy })
+                .Take(10)
+                .ToListAsync())
+                .Select(x => (x.Lvid, x.DateF, x.Dt, x.EmpId, x.LvTy))
+                .ToList();
+
+            // --- CLGID filtering: get CLGID from cookie and restrict to SKFemps.EmpCode for that CLGID ---
+            // var clgidCookie = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            
+            var empCodesForClg = new List<string>();
+
+
+
+            empCodesForClg = await DBCntxClient.SKFemps
+                .AsNoTracking()
+                .Where(s => s.ClgId == targetClgId && s.EmpCode != null)
+                .Select(s => s.EmpCode!)
+                .Distinct()
+                .ToListAsync();
+            
+            
+            // 1) load leave rows from client DB that match the date range
+            var baseQuery = DBCntxClient.LeaveApp.AsNoTracking()
+                .Where(a => (a.DateF ) != null && (a.DateF) >= start && (a.DateF) <= end);
+
+            // apply CLGID restriction if any empCodes found
+            if (empCodesForClg.Any())
+            {
+                // prefer filtering by LeaveApp.EmpCode (exists on model); this avoids cross-context joins
+                baseQuery = baseQuery.Where(a => a.EmpCode != null && empCodesForClg.Contains(a.EmpCode));
+            }
+
+            // apply selected status filter
+            switch (selectedStatus)
+            {
+                case LeaveStatus.Approved:
+                    baseQuery = baseQuery.Where(l => l.Aprv == 1);
+                    break;
+                case LeaveStatus.Rejected:
+                    baseQuery = baseQuery.Where(l => l.Aprv == 2);
+                    break;
+                default: //Pending
+                    baseQuery = baseQuery.Where(l => l.Aprv == null || l.Aprv == 0);
+                    break;
+            }
+
+            var clientItems = await baseQuery
+                .OrderByDescending(l => l.DateF ?? l.Dt)
+                .Select(l => new
+                {
+                    l.Lvid,
+                    l.EmpId,
+                    DateFrom = l.DateF,
+                    DateTo = l.DateT,
+                    l.LvTy,
+                    l.LID,
+                    l.Remark,
+                    l.Aprv,
+                    l.AprvDt,
+                    l.AprvBy,
+                    l.EmpCode
+                })
+                .ToListAsync();
+
+            // 2) fetch employees involved from the other context (DbCntx)
+            var empIds = clientItems
+                .Where(x => x.EmpId != null)
+                .Select(x => x.EmpId!.Value)
+                .Distinct()
+                .ToList();
+
+            var employees = empIds.Any()
+                ? await DbCntx.Employees.AsNoTracking().Where(e => empIds.Contains(e.EmpId)).ToListAsync()
+                : new List<Chanakya3.Data.Employee>();
+
+            var empMap = employees.ToDictionary(e => e.EmpId);
+
+            // 2.5) replicate original SKFemps check (already applied as baseQuery when CLGID known)
+            // but still collect SKFemps set to support fallback logic like earlier code.
+            var empCodes = employees.Select(e => e.EmpCode).Where(c => !string.IsNullOrEmpty(c)).Distinct().ToList();
+            var skfCodesSet = empCodes.Any()
+                ? (await DBCntxClient.SKFemps.AsNoTracking().Where(s => empCodes.Contains(s.EmpCode)).Select(s => s.EmpCode).ToListAsync())
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // If you want to keep only leave rows that have a matching employee + SKFemp (as original join intended),
+            // filter clientItems in-memory now (this preserves original behavior but still avoids cross-context join).
+            if (empMap.Any() && skfCodesSet.Any())
+            {
+                clientItems = clientItems
+                    .Where(x => x.EmpCode != null && skfCodesSet.Contains(x.EmpCode))
+                    .ToList();
+            }
+
+            // 3) fetch leave type names from LeaveMast by using LeaveApp.LvTy as the LeaveMast.LID
+            var lvtyIds = clientItems
+                .Where(x => x.LvTy != null)
+                .Select(x => x.LvTy!.Value)
+                .Distinct()
+                .ToList();
+
+            var leaveMasts = lvtyIds.Any()
+                ? await DBCntxClient.LeaveMast.AsNoTracking().Where(m => lvtyIds.Contains(m.LID)).ToListAsync()
+                : new List<LeaveMast>();
+
+            var leaveMastMap = leaveMasts.ToDictionary(m => m.LID, m => m.LvTy);
+
+            // debug: which ids were not found in LeaveMast
+            var missingLids = lvtyIds.Except(leaveMastMap.Keys).ToList();
+
+            // 4) map to view model in-memory (single-context safe)
+            leaveList = clientItems.Select(x =>
+            {
+                empMap.TryGetValue(x.EmpId ?? 0, out var emp);
+                // Prefer HQLocation from SKFRso (matched by EmpCode). If not available, fall back to currcity/perCity/City.
+                string? city = null;
+                if (emp != null)
+                {
+                    if (!string.IsNullOrEmpty(emp.EmpCode) && DBCntxClient.SKFRso != null)
+                    {
+                        city = string.IsNullOrEmpty(emp.currcity) ? (string.IsNullOrEmpty(emp.perCity) ? emp.City : emp.perCity) : emp.currcity;
+                    }
+                    else
+                    {
+                        city = string.IsNullOrEmpty(emp.currcity) ? (string.IsNullOrEmpty(emp.perCity) ? emp.City : emp.perCity) : emp.currcity;
+                    }
+                }
+
+                string? leaveTypeName = null;
+                if (x.LvTy != null && leaveMastMap.TryGetValue(x.LvTy.Value, out var lmName))
+                {
+                    leaveTypeName = lmName;
+                }
+                else
+                {
+                    leaveTypeName = MapLeaveType(x.LvTy);
+                }
+
+                return new LeaveViewRecord
+                {
+                    Lvid = x.Lvid,
+                    EmpCode = emp?.EmpCode ?? x.EmpCode,
+                    EmpName = emp?.EmpName,
+                    City = city,
+                    DateFrom = x.DateFrom,
+                    DateTo = x.DateTo,
+                    LeaveType = leaveTypeName,
+                    Remark = x.Remark,
+                    AprvStatus = x.Aprv,
+                    AprvDt = x.AprvDt,
+                    AprvBy = x.AprvBy
+                };
+            }).ToList();
+
+            // prepare debug message to show on top of the page
+            debugMessage = $"TotalLeaveAppRows={debugTotalLeaves}; InSelectedMonthByDateF_or_Dt={debugLeavesInRange}; ResultAfterJoinAndFilter={leaveList.Count}";
+            if (debugSamples.Any())
+            {
+                debugMessage += " | Sample Lvids: " + string.Join(", ", debugSamples.Select(s => $"{s.Lvid} (DateF={s.DateF?.ToString("yyyy-MM-dd") ?? "null"}, Dt={s.Dt?.ToString("yyyy-MM-dd") ?? "null"}, EmpId={s.EmpId}, LvTy={s.LvTy})"));
+            }
+            if (missingLids.Any())
+            {
+                debugMessage += $" | MissingLeaveMastIdsForLvTy: {string.Join(", ", missingLids)}";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"LoadLeaves error: {ex.Message}");
+            leaveList = new List<LeaveViewRecord>();
+            debugMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ViewDetails(int lvid)
+    {
+        // try to find cached item first
+        selectedLeaveDetails = leaveList?.FirstOrDefault(x => x.Lvid == lvid);
+
+        // if not found in current list (edge case), try to reload and find
+        if (selectedLeaveDetails == null)
+        {
+            await LoadLeaves();
+            selectedLeaveDetails = leaveList?.FirstOrDefault(x => x.Lvid == lvid);
+        }
+
+        showDetails = true;
+        StateHasChanged();
+    }
+
+    private void BackToList()
+    {
+        showDetails = false;
+        selectedLeaveDetails = null;
+    }
+
+    // (replace the try/catch blocks inside ApproveLeave and RejectLeave with the following)
+    private async Task ApproveLeave(int lvid)
+    {
+        // Ask user to confirm approval first
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Approve this leave?");
+        if (!confirmed)
+            return;
+
+        // Now ask for optional remark. If user cancels the prompt (returns null) treat as cancelled.
+        var remark = await JSRuntime.InvokeAsync<string>("prompt", "Optional remark (press Cancel to abort):", "");
+        if (remark == null)
+            return;
+
+        if (processing.Contains(lvid))
+            return;
+
+        processing.Add(lvid);
+        StateHasChanged();
+
+        try
+        {
+            // Log connection info for diagnostics
+            var conn = DBCntxClient.Database.GetDbConnection();
+            Console.WriteLine($"[Diag] ApproveLeave: DataSource={conn.DataSource}; Database={conn.Database}; ConnectionStringPreview={(conn.ConnectionString?.Split(';').FirstOrDefault() ?? "")}");
+
+            var entity = await DBCntxClient.LeaveApp.FindAsync(lvid);
+            if (entity == null)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Leave record not found.");
+                return;
+            }
+
+            // Save remark (allow empty string -> normalized to null)
+            entity.ApprvRemark = string.IsNullOrWhiteSpace(remark) ? null : remark;
+
+            entity.Aprv = 1;
+            entity.AprvDt = DateTime.Now;
+            entity.AprvBy = Environment.UserName ?? "WebUI";
+
+            await DBCntxClient.SaveChangesAsync();
+
+            // refresh UI
+            await LoadLeaves();
+
+            if (showDetails && selectedLeaveDetails?.Lvid == lvid)
+            {
+                selectedLeaveDetails = leaveList?.FirstOrDefault(x => x.Lvid == lvid);
+            }
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException dbEx)
+        {
+            // Log full exception + inner exception (contains SQLServer message)
+            Console.Error.WriteLine("[Diag] DbUpdateException in ApproveLeave: " + dbEx.ToString());
+            if (dbEx.InnerException != null) Console.Error.WriteLine("[Diag] InnerException: " + dbEx.InnerException.ToString());
+
+            // surface the SQL error message to the UI (non-sensitive)
+            await JSRuntime.InvokeVoidAsync("alert", $"Error approving leave: {dbEx.InnerException?.Message ?? dbEx.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] Exception in ApproveLeave: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error approving leave: {ex.Message}");
+        }
+        finally
+        {
+            processing.Remove(lvid);
+            StateHasChanged();
+        }
+    }
+
+    private async Task RejectLeave(int lvid)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Reject this leave?");
+        if (!confirmed)
+            return;
+
+        if (processing.Contains(lvid))
+            return;
+
+        processing.Add(lvid);
+        StateHasChanged();
+
+        try
+        {
+            var conn = DBCntxClient.Database.GetDbConnection();
+            Console.WriteLine($"[Diag] RejectLeave: DataSource={conn.DataSource}; Database={conn.Database}; ConnectionStringPreview={(conn.ConnectionString?.Split(';').FirstOrDefault() ?? "")}");
+
+            var entity = await DBCntxClient.LeaveApp.FindAsync(lvid);
+            if (entity == null)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Leave record not found.");
+                return;
+            }
+
+            entity.Aprv = 2;
+            entity.AprvDt = DateTime.Now;
+            entity.AprvBy = Environment.UserName ?? "WebUI";
+
+            await DBCntxClient.SaveChangesAsync();
+
+            // refresh UI
+            await LoadLeaves();
+
+            if (showDetails && selectedLeaveDetails?.Lvid == lvid)
+            {
+                selectedLeaveDetails = leaveList?.FirstOrDefault(x => x.Lvid == lvid);
+            }
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException dbEx)
+        {
+            Console.Error.WriteLine("[Diag] DbUpdateException in RejectLeave: " + dbEx.ToString());
+            if (dbEx.InnerException != null) Console.Error.WriteLine("[Diag] InnerException: " + dbEx.InnerException.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error rejecting leave: {dbEx.InnerException?.Message ?? dbEx.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] Exception in RejectLeave: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error rejecting leave: {ex.Message}");
+        }
+        finally
+        {
+            processing.Remove(lvid);
+            StateHasChanged();
+        }
+    }
+
+
+    private void NavigateApprove(int lvid)
+    {
+        NavigationManager.NavigateTo($"/ClientLeaveApprove?lvid={lvid}&action=approve");
+    }
+
+    private void NavigateReject(int lvid)
+    {
+        NavigationManager.NavigateTo($"/ClientLeaveApprove?lvid={lvid}&action=reject");
+    }
+}

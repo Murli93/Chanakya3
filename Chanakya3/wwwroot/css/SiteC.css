@@ -1,0 +1,40 @@
+﻿@media (max-width: 768px) {
+    .form-label-col {
+        flex: 0 0 100%;
+        max-width: 100%;
+        margin-bottom: 4px;
+    }
+
+    .form-input-col {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+
+    .form-row-mobile {
+        display: flex;
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+    }
+}
+
+/* Chanakya3/wwwroot/css/SiteC.css */
+.subtle-radio-group .form-check-input {
+    border: 1.5px solid #bfc9d1;
+    background-color: #f8fafc;
+    width: 1.1em;
+    height: 1.1em;
+    margin-top: 0.2em;
+    transition: border-color 0.2s;
+}
+
+    .subtle-radio-group .form-check-input:checked {
+        border-color: #0d6efd;
+        background-color: #e7f1ff;
+    }
+
+.subtle-radio-group .form-check-label {
+    font-weight: 500;
+    color: #495057;
+    margin-left: 0.5em;
+}
+

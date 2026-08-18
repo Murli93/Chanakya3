@@ -1,0 +1,1068 @@
+﻿:root {
+    --lt: #fff9e7;
+    --md: #fde7a3;
+    --hv: #fee147;
+    --fdr: #282828;
+    --flt: #efefef;
+    --dk1: #c69100;
+    --dk2: #a17600;
+    --dk3: #674c00;
+}
+#blazor-error-ui {
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+
+    #blazor-error-ui .dismiss {
+        cursor: pointer;
+        position: absolute;
+        right: 3.5rem;
+        top: 0.5rem;
+    }
+
+.blazor-error-boundary {
+    background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNDkiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIG92ZXJmbG93PSJoaWRkZW4iPjxkZWZzPjxjbGlwUGF0aCBpZD0iY2xpcDAiPjxyZWN0IHg9IjIzNSIgeT0iNTEiIHdpZHRoPSI1NiIgaGVpZ2h0PSI0OSIvPjwvY2xpcFBhdGg+PC9kZWZzPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMCkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzUgLTUxKSI+PHBhdGggZD0iTTI2My41MDYgNTFDMjY0LjcxNyA1MSAyNjUuODEzIDUxLjQ4MzcgMjY2LjYwNiA1Mi4yNjU4TDI2Ny4wNTIgNTIuNzk4NyAyNjcuNTM5IDUzLjYyODMgMjkwLjE4NSA5Mi4xODMxIDI5MC41NDUgOTIuNzk1IDI5MC42NTYgOTIuOTk2QzI5MC44NzcgOTMuNTEzIDI5MSA5NC4wODE1IDI5MSA5NC42NzgyIDI5MSA5Ny4wNjUxIDI4OS4wMzggOTkgMjg2LjYxNyA5OUwyNDAuMzgzIDk5QzIzNy45NjMgOTkgMjM2IDk3LjA2NTEgMjM2IDk0LjY3ODIgMjM2IDk0LjM3OTkgMjM2LjAzMSA5NC4wODg2IDIzNi4wODkgOTMuODA3MkwyMzYuMzM4IDkzLjAxNjIgMjM2Ljg1OCA5Mi4xMzE0IDI1OS40NzMgNTMuNjI5NCAyNTkuOTYxIDUyLjc5ODUgMjYwLjQwNyA1Mi4yNjU4QzI2MS4yIDUxLjQ4MzcgMjYyLjI5NiA1MSAyNjMuNTA2IDUxWk0yNjMuNTg2IDY2LjAxODNDMjYwLjczNyA2Ni4wMTgzIDI1OS4zMTMgNjcuMTI0NSAyNTkuMzEzIDY5LjMzNyAyNTkuMzEzIDY5LjYxMDIgMjU5LjMzMiA2OS44NjA4IDI1OS4zNzEgNzAuMDg4N0wyNjEuNzk1IDg0LjAxNjEgMjY1LjM4IDg0LjAxNjEgMjY3LjgyMSA2OS43NDc1QzI2Ny44NiA2OS43MzA5IDI2Ny44NzkgNjkuNTg3NyAyNjcuODc5IDY5LjMxNzkgMjY3Ljg3OSA2Ny4xMTgyIDI2Ni40NDggNjYuMDE4MyAyNjMuNTg2IDY2LjAxODNaTTI2My41NzYgODYuMDU0N0MyNjEuMDQ5IDg2LjA1NDcgMjU5Ljc4NiA4Ny4zMDA1IDI1OS43ODYgODkuNzkyMSAyNTkuNzg2IDkyLjI4MzcgMjYxLjA0OSA5My41Mjk1IDI2My41NzYgOTMuNTI5NSAyNjYuMTE2IDkzLjUyOTUgMjY3LjM4NyA5Mi4yODM3IDI2Ny4zODcgODkuNzkyMSAyNjcuMzg3IDg3LjMwMDUgMjY2LjExNiA4Ni4wNTQ3IDI2My41NzYgODYuMDU0N1oiIGZpbGw9IiNGRkU1MDAiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=) no-repeat 1rem/1.8rem, #b32121;
+    padding: 1rem 1rem 1rem 3.7rem;
+    color: white;
+}
+
+    .blazor-error-boundary::after {
+        content: "An error has occurred."
+    }
+
+body {
+    font-family: "Segoe UI", Arial, sans-serif; /* Set a sans-serif font */
+    font-size: 16px; /* Set the default font size */
+    line-height: 1.2; /* Adjust line height for better readability */
+    color: var(--fdr); /* Set a base text color */
+    margin: 0; /* Remove default margin */
+    padding: 10px; /* Remove default padding */
+    background-color: #f9f9f9; /* Optional: Set a subtle background color */
+}
+
+/* Authentication surface */
+.login-enterprise { background:linear-gradient(135deg,#102a43 0%,#174e78 56%,#1b75b9 100%); padding:20px; }
+.login-panel { border:0; border-radius:14px; box-shadow:0 18px 48px rgba(5,27,45,.28)!important; overflow:hidden; }
+.login-panel .card-body { padding:34px; }.login-panel h3 { color:#102a43; font-weight:700; }.login-panel .form-control,.login-panel .form-select{border-color:#cfdce7;border-radius:6px;min-height:42px}.login-panel .btn-primary,.login-panel .btn-success{background:#1167b1;border-color:#1167b1;border-radius:6px;padding:10px;font-weight:600}.login-panel .btn-primary:hover,.login-panel .btn-success:hover{background:#0b579b;border-color:#0b579b}
+
+.header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 8px rgba(198,145,0,0.07);
+    display: flex;
+    justify-content: space-between; /* Space between the div and nav */
+    align-items: center; /* Align items vertically at the center */
+    padding: 5px;
+    background-color: var(--lt); /* Optional: Background color for styling*/
+}
+
+nav a {
+    display: inline-block; /* Makes the links behave like buttons */
+    padding: 8px 20px; /* Add space inside the button */
+    background-color: var(--dk1); /* Set the background color (blue) */
+    color: var(--flt); /* Set the text color */
+    text-decoration: none; /* Remove the underline */
+    border-radius: 5px; /* Add rounded corners */
+    font-size: 1rem; /* Adjust font size */
+    font-weight: 600; /* Make text bold */
+    transition: background-color 0.3s ease; /* Smooth hover effect */
+}
+
+    nav a:hover {
+        background-color: var(--dk2); /* Darken background on hover */
+    }
+    nav a.active {
+        background-color: var(--dk3); /* Set to your desired active color */
+    }
+
+.content {
+    display: flex; /* Use flexbox for layout */
+    flex-wrap: wrap; /* Wrap content to flow below on smaller screens */
+    align-items: flex-start; /* Align items at the top */
+}
+
+    .content img {
+        width: 100%; /* Default width (for smaller screens) */
+        margin-bottom: 20px; /* Add spacing below the image */
+    }
+
+@media (min-width: 800px) {
+    .content img {
+        width: 40%; /* Set image width to 30% for larger screens */
+        margin-right: 20px; /* Add spacing to the right of the image */
+        margin-bottom: 0; /* Remove bottom margin for large screens */
+    }
+}
+
+.description {
+    flex: 1; /* Allow the text container to take up remaining space */
+}
+
+.frm {
+    display: flex; /* Enable Flexbox layout */
+    flex-wrap: wrap; /* Allow labels and inputs to wrap to the next line */
+    gap: 10px; /* Add spacing between items */
+    padding: 5px;
+    margin: 5px;
+}
+
+.frm-lbl {
+    width: 15%; /* Labels occupy 20% of the width */
+}
+.frm-05 {
+    width: 5%; /* Labels occupy 20% of the width */
+}
+.frm-07 {
+    width: 7%; /* Labels occupy 20% of the width */
+}
+.frm-10 {
+    width: 10%; /* Labels occupy 20% of the width */
+}
+.frm-15 {
+    width: 15%; /* Labels occupy 20% of the width */
+}
+.frm-20 {
+    width: 20%; /* Labels occupy 20% of the width */
+}
+.frm-25 {
+    width: 25%; /* Labels occupy 20% of the width */
+}
+.frm-30 {
+    width: 30%; /* Labels occupy 20% of the width */
+}
+.frm-35 {
+    width: 35%; /* Labels occupy 20% of the width */
+}
+.frm-40 {
+    width: 39%; /* Labels occupy 20% of the width */
+}
+.frm-45 {
+    width: 44%; /* Labels occupy 20% of the width */
+}
+
+.frm-90 {
+    width: 88%
+}
+
+.frm-100 {
+    width: 98%; /* Labels occupy 20% of the width */
+}
+
+.frm-inpt {
+    width: 33%; /* Inputs occupy 30% of the width */
+    box-sizing: border-box; /* Include padding and borders in width calculations */
+}
+
+.frm-chk {
+    width: 18%; /* Inputs occupy 18% of the width */
+    box-sizing: border-box; /* Include padding and borders in width calculations */
+    border: 2px solid var(--dk1); /* Creates a solid black border */
+    padding: 5px; /* Adds space inside the border */
+    border-radius: 5px; /* Rounds the corners of the box */
+}
+
+.frm-50 {
+    width: 48%; /* Inputs occupy 48% of the width */
+    box-sizing: border-box; /* Include padding and borders in width calculations */
+}
+
+.static-field {
+    border: 1px solid #ccc; /* Optional border for clarity */
+    background-color: #cfd7ff; /* Light background to indicate non-editable */
+    width: 90%; /* Ensure it fills the input area */
+    box-sizing: border-box; /* Include padding in the width */
+}
+
+/* Responsive styles for smaller screens */
+@media screen and (max-width: 1200px) {
+     .frm-chk {
+        width: 30%; /* Both labels and inputs take full width on small screens */
+    }
+}
+
+/* Responsive styles for smaller screens */
+@media screen and (max-width: 600px) {
+    .frm-lbl, .frm-inpt, .frm-chk, .frm-50 {
+        width: 100% !important; /* Both labels and inputs take full width on small screens */
+    }
+}
+@media screen and (max-width: 600px) {
+    .frm-05, .frm-07, .frm-10, .frm-15, .frm-20, .frm-25, .frm-30, .frm-35, .frm-40, .frm-45 {
+        width: 50% !important; /* Both labels and inputs take full width on small screens */
+    }
+}
+
+.divbox {
+    border: 1px solid lightgray;
+    padding: 5px;
+    margin: 5px;
+    border-radius: 5px;
+    border-color: lightgray;
+
+}
+
+/*Added by faraz*/
+.card-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0;
+    padding 0 8px;
+    box-sizing: border-box;
+}
+
+/* Default: 3 cards per row */
+.divbox2 {
+    flex: 1 1 30%;
+    min-width: 280px;
+    max-width: 32%;
+    box-sizing: border-box;
+}
+
+/* Tablet: 2 cards per row (each 50%) */
+@media (max-width: 900px) {
+    .divbox2 {
+        flex: 1 1 48%;
+        max-width: 48%;
+        min-width: 0;
+    }
+}
+
+/* Mobile: 1 card per row (full width) */
+@media (max-width: 600px) {
+    .divbox2 {
+        flex: 1 1 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+    .card-container{
+        padding: 0;
+    }
+}
+
+.divbox2 {
+    border: 1px solid lightgray;
+    padding: 5px 15px;
+    margin: 5px;
+    border-radius: 5px;
+    border-color: lightgray;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+    transition: box-shadow 0.3s cubic-bezier(.25,.8,.25,1), transform 0.3s cubic-bezier(.25,.8,.25,1);
+}
+
+    .divbox2:hover {
+        box-shadow: 0 8px 24px rgba(0,0,0,0.18), 0 1.5px 6px rgba(0,0,0,0.12);
+        transform: translateY(-6px) scale(1.03);
+        z-index: 2;
+    }
+
+@media (max-width: 200px)
+{
+    .divbox2 {
+        flex: 1 1 100;
+        flex-direction: column;
+    }
+}
+
+/* END*/
+
+.bx {
+    border: 1px solid var(--md);
+}
+
+.pnl-light {
+    background-color: cornsilk;
+    padding: 10px;
+}
+
+.wd90 {
+    width: 90%;
+}
+.wd80 {
+    width: 80%;
+}
+.wd20 {
+    width: 20%;
+}
+.wd30 {
+    width: 30%;
+}
+.wd40 {
+    width: 50%;
+}
+.wd50 {
+    width: 50%;
+}
+.wd5 {
+    width: 5%;
+}
+.wd10 {
+    width: 10%;
+}
+
+.cen {
+    display: flex; /* Enables flexbox */
+    justify-content: center; /* Horizontally centers content */
+    align-items: center; /* Vertically centers content */
+}
+/* Add Murli*/
+
+/* Custom CSS for table scrolling */
+.table-scroll-container {
+    width: 100%;
+    max-height: 500px; /* Adjust this value as needed */
+    overflow-y: auto; /* Enable vertical scrolling */
+    overflow-x: auto;
+    margin-bottom: 1rem; /* Add some space below the table */
+    border: 1px solid #dee2e6; /* Optional: Add a border to the scrollable area */
+    border-radius: .25rem; /* Optional: Add rounded corners */
+}
+    .table-scroll-container table {
+        min-width: 1000px; /* Ensures horizontal scroll if table is wide */
+        width: 100%; /* Table grows to fit content */
+    }
+@media (max-width: 900px) {
+    .table-scroll-container table {
+        min-width: 600px; /* Reduce min-width for smaller screens */
+    }
+}
+    /* Ensure table header stays fixed during scroll */
+    .table-scroll-container table thead {
+        position: sticky;
+        top: 0;
+        z-index: 10; /* Ensure header is above table rows */
+        background-color: #343a40; /* Match table-dark background */
+        box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.1); /* Optional: subtle shadow */
+    }
+
+/* Adjust table-responsive if it's causing issues with max-height */
+/* Remove or modify the default Bootstrap .table-responsive if its overflow-x: auto conflicts
+   with your desired vertical-only scroll. */
+/* The .table-responsive might still be useful for horizontal scrolling of wide tables. */
+/* If you want only vertical scroll, you can remove .table-responsive from the table tag. */
+/* If you want both, leave .table-responsive and ensure .table-scroll-container handles max-height and overflow-y */
+
+
+/* Add custom styles for modal if not already covered by Bootstrap defaults */
+/* Modal stacking/focus fixes — add near other .modal rules */
+.modal.d-block {
+    position: fixed; /* allow z-index stacking and covering viewport */
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex; /* center dialog */
+    align-items: center;
+    justify-content: center;
+    z-index: 1060; /* above backdrop */
+    pointer-events: auto;
+}
+
+/* Backdrop below modal container */
+.modal-backdrop.fade.show {
+    position: fixed; /* already present, keep but ensure z-index lower */
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0,0,0,0.5);
+    z-index: 1050; /* must be lower than .modal.d-block */
+    pointer-events: auto; /* allow it to receive clicks (optional) */
+}
+
+/* Ensure dialog and content are above backdrop */
+.modal-dialog {
+    z-index: 1065;
+    max-width: 640px;
+    width: 90%;
+    margin: 0; /* controlled by flex centering on .modal */
+}
+
+.modal-content {
+    pointer-events: auto !important;
+    opacity: 1 !important;
+}
+
+/*End Murli*/
+/* Add a wrapper to make the table scrollable */
+/*.responsive-table {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;*/ /* Smooth scrolling for touch devices */
+    /*margin-bottom: 15px;
+}*/
+
+/* Style the table for larger screens */
+.table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+    .table th, .table td {
+        border: 1px solid #ddd;
+        padding: 8px;
+        text-align: left;
+    }
+    .table thead{
+        background-color: cornsilk;
+    }
+
+/* Stack table rows on smaller screens */
+@media screen and (max-width: 600px) {
+    .table {
+        display: block;
+        width: 100%;
+    }
+
+        .table thead {
+            display: none;  Hide table headers 
+        }
+
+        .table tbody tr {
+            display: block;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            padding: 10px;
+            background-color: #f9f9f9;
+        }
+
+        .table td {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px;
+            border-bottom: 1px solid #ddd;
+        }
+
+            .table td:last-child {
+                border-bottom: 0;
+            }
+
+             Add a pseudo-element to display column headers 
+            .table td:before {
+                content: attr(data-label);  Use the attribute 'data-label' as column name 
+                font-weight: bold;
+                width: 40%;
+            }
+
+        .table td {
+            flex: 1;
+            padding: 8px;
+        }
+}
+
+.modal-overlay {
+    position: fixed;
+    top: 10%;
+    left: 25%;
+    width: 45%;
+    height: 55%;
+    background-color: darkgrey;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.modal-content {
+    background: #fff;
+    padding: 20px;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    width: 350px;
+    max-width: 90%;
+}
+
+/* CSS for button-like appearance for <a> tags */
+.btn-link {
+    display: inline-block; /* Essential for padding and width/height to work */
+    background-color: var(--lt); /* Blue background */
+    color: var(--flt); /* White text */
+    font-weight: bold;
+    padding: 0.5rem 1rem; /* Vertical and horizontal padding */
+    border-radius: 0.25rem; /* Rounded corners */
+    text-decoration: none; /* Remove underline */
+    transition: background-color 0.2s ease-in-out; /* Smooth hover effect */
+    border: none; /* Ensure no default button border if used on a button */
+    cursor: pointer; /* Indicate it's clickable */
+}
+
+
+    .btn-link:hover {
+        background-color: var(--md); /* Darker blue on hover */
+        text-decoration: none; /* Remove underline */
+    }
+button {
+    background-color: var(--lt); /* Cream color */
+    color: var(--fdr); /* Dark text for contrast */
+    border: 1px solid var(--dk1);
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+}
+
+    button:hover {
+        background-color: var(--md); /* Darker cream on hover */
+    }
+
+    button:active {
+        background-color: var(--hv); /* Even darker on click */
+    }
+
+/*created by faraz*/
+.col-JT {
+    width: 7%;
+    min-width: 150px;
+    max-width: 300px;
+    white-space: normal;
+}
+
+.col-JD{
+    width: 30%;
+    min-width: 100px;
+    max-width: 200px;
+    white-space: normal;
+}
+
+.card-title {
+    text-align: center;
+}
+
+.submit-btn-row {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    margin-top: 24px;
+    margin-bottom: 8px;
+}
+
+.applyjob-heading {
+    text-align: center;
+    margin-top: 24px;
+    margin-bottom: 40px;
+    font-size: 2rem;
+    font-weight: 700;
+    color: #a17600;
+    letter-spacing: 1px;
+}
+.applyjob-form-container {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+    padding: 32px 24px 24px 24px;
+    margin: 32px auto;
+    max-width: 1600px;
+}
+
+.frm-lbl label {
+    font-weight: 600;
+    color: #6b4f00;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+    display: block;
+}
+
+.frm-inpt input,
+.frm-inpt select,
+.frm-inpt textarea {
+    border: 1.5px solid #e0c97f;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 1rem;
+    background: #fffbe9;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+    .frm-inpt input:focus,
+    .frm-inpt select:focus,
+    .frm-inpt textarea:focus {
+        border-color: #c69100;
+        box-shadow: 0 0 0 2px #fde7a3;
+        outline: none;
+        background: #fffde6;
+    }
+
+.frm-chk.divbox {
+    background: #fffbe9;
+    border: 1.5px solid #e0c97f;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    padding-left: 5px;
+    transition: box-shadow 0.2s;
+    display: flex;
+    align-items: center;
+    min-height: 50px;
+}
+
+    .frm-chk.divbox:hover {
+        box-shadow: 0 2px 8px rgba(198,145,0,0.08);
+        background: #fffde6;
+
+    }
+
+.frm-chk input[type="checkbox"] {
+    accent-color: #c69100;
+    width: 18px;
+    height: 18px;
+    margin-right: 10px;
+}
+
+button[type="submit"] {
+    background: #c69100;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 32px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(198,145,0,0.08);
+    transition: background 0.2s, box-shadow 0.2s;
+}
+
+    button[type="submit"]:hover {
+        background: #a17600;
+        box-shadow: 0 4px 16px rgba(198,145,0,0.13);
+    }
+
+input[readonly] {
+    background: #f7f7f7;
+    color: #888;
+    border-style: dashed;
+}
+
+
+.applyjob-card {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 4px 24px rgba(198,145,0,0.13), 0 1.5px 6px rgba(0,0,0,0.07);
+    padding: 32px 32px 24px 32px;
+    margin: 32px auto;
+    max-width: 1000px; /* Controls the card's width */
+    width: 95%; /* Ensures space on both sides on large screens */
+}
+@media (max-width: 1000px) {
+    .applyjob-card {
+        padding: 18px 4vw 18px 4vw;
+        max-width: 99vw;
+    }
+}
+
+
+@media (max-width: 900px) {
+    .applyjob-form-container {
+        padding: 12px 2vw;
+    }
+}
+
+
+/* The Employee Print Page CSS*/
+@media print {
+    body {
+        -webkit-print-color-adjust: exact;
+    }
+
+    .print-a4 {
+        width: 210mm;
+        min-height: 297mm;
+        padding: 15mm 8mm;
+        margin: 0 auto;
+        background: #fff;
+        box-shadow: none;
+        page-break-after: always;
+    }
+
+    .noprint {
+        display: none !important;
+    }
+
+    /* 🟢 Fix heading spacing */
+    h5.emp-label {
+        margin-top: 6px !important;
+        margin-bottom: 4px !important;
+        padding-bottom: 2px !important;
+        font-size: 17px !important;
+        border-bottom: 2px solid #ccc;
+        padding-bottom: 15px;
+        margin-bottom: 25px;
+    }
+
+    /* 🟢 Reduce extra emp-row margin in print */
+    .emp-row {
+        margin-bottom: 4px !important;
+    }
+
+        /* 🟢 Reset table margins */
+        .emp-row table,
+        .emp-row .table {
+            margin-top: 0 !important;
+            margin-bottom: 8px !important;
+        }
+
+        /* 🟢 Normalize inner padding if using inline style */
+        .emp-row > div[style*="padding-left"] {
+            padding-left: 15px !important;
+        }
+}
+
+
+.print-a4 {
+    width: 210mm;
+    min-height: 297mm;
+    padding: 15mm 8mm;
+    margin: 0 auto 2rem auto;
+    background: #f8f9fa;
+    box-shadow: 0 0 10px #bbb;
+}
+
+.emp-header {
+    text-align: center;
+    margin-bottom: 1rem;
+}
+
+.emp-details-grid {
+    display: flex;
+    flex-direction: column;
+    border: 0px solid #ccc;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 2rem;
+}
+
+.emp-row {
+    display: flex;
+}
+
+    .emp-row:last-child {
+        border-bottom: none;
+    }
+
+.emp-label {
+    width: 220px;
+    min-width: 180px;
+    font-weight: bold;
+    padding: 10px 16px;
+}
+.emp-full{
+    width: 100%;
+    min-width: 180px;
+    font-weight: bold;
+    padding: 10px 16px;
+}
+
+.emp-value {
+    flex: 1;
+    padding: 10px 16px;
+}
+
+
+/*For the EmpPrint page*/
+
+
+#print-a4 {
+    padding: 40px;
+    max-width: 900px;
+    margin: auto;
+    background-color: white;
+    font-family: 'Segoe UI', sans-serif;
+    color: #333;
+}
+
+.emp-header {
+    border-bottom: 2px solid #ccc;
+    padding-bottom: 15px;
+    margin-bottom: 25px;
+}
+
+    .emp-header h2 {
+        font-size: 26px;
+        font-weight: 600;
+        margin-bottom: 5px;
+    }
+
+    .emp-header h4 {
+        font-size: 18px;
+        color: #777;
+    }
+
+    .emp-header img {
+        border: 3px solid #ccc;
+        padding: 2px;
+    }
+
+.emp-details-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.emp-row {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.emp-label {
+    flex: 1 1 200px;
+    font-weight: 600;
+    color: #444;
+}
+
+.emp-value {
+    flex: 2 1 300px;
+    color: #222;
+}
+
+.table {
+    width: 100%;
+    background-color: #fdfdfd;
+    margin-bottom: 15px;
+}
+
+    .table th {
+        background-color: #f0f0f0;
+        font-weight: 600;
+        text-align: left;
+    }
+
+    .table td, .table th {
+        padding: 8px 12px;
+        border: 1px solid #ddd;
+    }
+
+ol {
+    padding-left: 20px;
+}
+
+h5{
+    font-size: 18px;
+    margin-top: 30px;
+}
+
+.emp-row.table{
+
+}
+
+.frm-clrd {
+    border: 1.5px solid #e0c97f;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 1rem;
+    background: #fffbe9;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-sizing: border-box;
+}
+.bld {
+    font-weight: bold;
+}
+.table-compact {
+    font-size: 0.8rem; /* Set font size to 0.8rem as requested */
+}
+
+    /* Reduce cell padding for a smaller row height */
+    .table-compact th,
+    .table-compact td {
+        padding-top: 0.2rem !important;
+        padding-bottom: 0.2rem !important;
+    }
+
+
+/*image Cropping*/
+/* Add/adjust these styles */
+
+.cropper-container {
+    max-width: 300px; /* or whatever width you want */
+    max-height: 400px;
+    position: relative;
+    margin-bottom: 1rem;
+}
+
+    /* Ensure cropper canvas is on top of the image, and content below is visible */
+    .cropper-container,
+    .cropper-container * {
+        z-index: 0;
+    }
+
+        .cropper-container .cropper-container,
+        .cropper-container .cropper-wrap-box,
+        .cropper-container .cropper-crop-box {
+            z-index: 1;
+        }
+/*image Cropping*/
+
+/* ✅ wrapper for the crop area (do NOT use the library's .cropper-container class here) */
+.profile-cropper-wrapper {
+    max-width: 300px;
+    max-height: 400px;
+    position: relative;
+    margin-bottom: 1rem;
+}
+
+    /* let the internal cropper instance fill the wrapper */
+    .profile-cropper-wrapper .cropper-container {
+        width: 100% !important;
+        height: 100% !important;
+    }
+
+/* base styling for the img before Cropper.js initializes */
+#cropper-image {
+    max-width: 100%;
+    display: block;
+}
+
+@media print {
+    .profile-cropper-wrapper {
+        display: none;
+    }
+}
+
+.attendance-table-container {
+    height: 80vh;
+    min-height: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.attendance-table-scroll {
+    position: relative;
+    overflow: auto; /* Enables both horizontal and vertical scrolling [cite: 33] */
+    height: 80vh;
+    border: 1px solid #ccc;
+}
+
+.attendance-table {
+    border-collapse: separate; /* Required for sticky borders to work correctly [cite: 34] */
+    border-spacing: 0;
+}
+
+
+    .attendance-table th, .attendance-table td {
+        border: 1px solid #ccc;
+        background: #fff;
+        text-align: center;
+        vertical-align: middle;
+        min-width: 40px;
+        max-width: 80px;
+        white-space: nowrap;
+        z-index: 1;
+    }
+
+.sticky-header {
+    position: sticky;
+    top: 0;
+    background: #f8f9fa;
+    z-index: 10; /* Above normal cells  */
+}
+
+.sticky-col {
+    position: sticky;
+    background: #f8f9fa;
+    z-index: 5; /* Above normal cells but below headers [cite: 37] */
+    min-width: 80px; /* Ensure consistent width for alignment */
+    max-width: 80px;
+}
+
+.attendance-table th.sticky-col {
+    z-index: 20; /* Highest priority  */
+}
+
+
+/* Controls layout */
+.attendance-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+    width: 400px;
+    box-sizing: border-box;
+}
+
+/* fixed widths as requested */
+.month-select {
+    width: 200px;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.9rem;
+    box-sizing: border-box;
+}
+.load-btn {
+    width: 200px;
+    margin-left: 8px; /* button directly to the right of dropdown */
+    white-space: nowrap;
+}
+
+/* container and scrolling */
+.attendance-table-container {
+    height: 80vh;
+    min-height: 400px;
+    display: flex;
+    max-width: 80vw;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.attendance-table-scroll {
+    flex: 1 1 auto;
+    overflow-x: auto;   /* ensure horizontal scrollbar visible */
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    height: 100%;
+    border: 1px solid #ccc;
+    background: #fff;
+}
+
+/* table sizing to force horizontal scrollbar when narrow */
+.attendance-table {
+    font-size: 0.7rem;
+    max-width: 4000px;   /* wide table to require horizontal scrolling */
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.attendance-table th, .attendance-table td {
+    border: 1px solid #ccc;
+    background: #fff;
+    text-align: center;
+    vertical-align: middle;
+    min-width: 40px;
+    max-width: 150px;
+    white-space: nowrap;
+    z-index: 1;
+}
+
+/* freeze header row only */
+.sticky-header {
+    position: sticky;
+    top: 0;
+    background: #f8f9fa;
+    z-index: 10;
+}
+.sticky-header2 {
+    position: sticky;
+    top: 20px;
+    background: #f8f9fa;
+    z-index: 10;
+}
+
+/* Add this to site.css (near other modal/button styles) */
+.btn-selected {
+    background-color: var(--dk1) !important;
+    color: var(--flt) !important;
+    border-color: var(--dk2) !important;
+    font-weight: 600 !important;
+}
+
+    .btn-selected:hover {
+        background-color: var(--dk2) !important;
+        color: var(--flt) !important;
+    }

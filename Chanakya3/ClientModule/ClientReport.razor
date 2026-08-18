@@ -1,0 +1,249 @@
+﻿@page "/clientreport"
+@layout ClientModule.ClientLayout
+@using System.Data
+@inject IJSRuntime JSRuntime
+@inject ReportService ReportService
+
+<h3>Client Report</h3>
+
+<div class="row mb-3">
+    <div class="col-md-4">
+        <label>Report Type:</label>
+        <!-- Custom change handler with safe state injection -->
+        <select class="form-control" @onchange="OnReportTypeChanged">
+            <option value="">--Select--</option>
+            <option value="Bill_1">Bill 1</option>
+            <option value="Bill_2">Bill 2</option>
+            <option value="Bill_3">Bill 3</option>
+            <option value="Attendance">Attendance</option>
+            <option value="Attendance_AprvStatus">Attendance Approved Status</option>
+        </select>
+    </div>
+    <div class="col-md-4">
+        <label>Month:</label>
+        <select class="form-control" @onchange="OnMonthChanged">
+            @foreach (var month in monthOptions)
+            {
+                <option value="@month.Value" selected="@(month.Value == selectedMonth)">@month.Text</option>
+            }
+        </select>
+    </div>
+  
+    <div class="col-md-4 d-flex align-items-end">
+        @if (selectedReportType == "Attendance" || selectedReportType == "Attendance_AprvStatus")
+        {
+            <!-- Attendance ke liye Direct Download (Freeze button hidden) -->
+            <button class="btn btn-success" @onclick="DownloadExcel" disabled="@isLoading">
+                Download Report
+            </button>
+        }
+        else
+        {
+            <!-- Baaki Report Types ke liye Freeze / Download Logic -->
+            @if (isFrozen)
+            {
+                <button class="btn btn-success" @onclick="DownloadExcel" disabled="@isLoading">
+                    Download Frozen Report
+                </button>
+            }
+            else
+            {
+                <button class="btn btn-warning" @onclick="FreezeData" disabled="@isLoading">
+                    Freeze Data
+                </button>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    private string selectedReportType = "";
+    private string selectedMonth = "";
+    private bool isLoading = false;
+    private List<MonthOption> monthOptions = new();
+    private string ClientDesign = "";
+    private string ClientName = "";
+    private bool isFrozen = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            ClientDesign = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientDesign") ?? "NSBBPO";
+            ClientName = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientName");
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        LoadMonthOptions(false);
+    }
+
+    private void LoadMonthOptions(bool showThreeMonths)
+    {
+        monthOptions.Clear();
+        var now = DateTime.Now;
+
+        if (showThreeMonths)
+        {
+            monthOptions.Add(new MonthOption { Text = now.ToString("MMMM yyyy"), Value = now.ToString("yyyy-MM") });
+            var prev1 = now.AddMonths(-1);
+            monthOptions.Add(new MonthOption { Text = prev1.ToString("MMMM yyyy"), Value = prev1.ToString("yyyy-MM") });
+            var prev2 = now.AddMonths(-2);
+            monthOptions.Add(new MonthOption { Text = prev2.ToString("MMMM yyyy"), Value = prev2.ToString("yyyy-MM") });
+        }
+        else
+        {
+            monthOptions.Add(new MonthOption { Text = now.ToString("MMMM yyyy"), Value = now.ToString("yyyy-MM") });
+            var prev = now.AddMonths(-1);
+            monthOptions.Add(new MonthOption { Text = prev.ToString("MMMM yyyy"), Value = prev.ToString("yyyy-MM") });
+        }
+
+        selectedMonth = monthOptions.FirstOrDefault()?.Value ?? "";
+        StateHasChanged();
+    }
+
+    private async Task FreezeData()
+    {
+        if (string.IsNullOrEmpty(selectedReportType) || string.IsNullOrEmpty(selectedMonth))
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Validation Failed: Please select both Report Type and Month!");
+            return;
+        }
+
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to freeze this data?");
+        if (!confirmed) return;
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            // 1. Service Call
+            await ReportService.FreezeReport(selectedReportType, selectedMonth, "Freeze", ClientName);
+
+            await Task.Delay(1000);
+            // 2. Real-Time DB Verification
+            await CheckFreezeStatus();
+
+            if (isFrozen)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Data has been frozen successfully!");
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Warning: Stored Procedure executed, but Data was NOT inserted into Table!");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Database errors parse logic (Like RAISERROR from SP)
+            await JSRuntime.InvokeVoidAsync("alert", "Database Alert: " + ex.Message);
+            await CheckFreezeStatus();
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnReportTypeChanged(ChangeEventArgs e)
+    {
+        try
+        {
+            selectedReportType = e.Value?.ToString() ?? "";
+            
+            bool isBill = !string.IsNullOrEmpty(selectedReportType) &&
+                          (selectedReportType.Contains("Bill_1") || selectedReportType.Contains("Bill_2") || selectedReportType.Contains("Bill_3"));
+            
+            LoadMonthOptions(isBill);
+
+            if (!string.IsNullOrEmpty(selectedReportType) && !string.IsNullOrEmpty(selectedMonth))
+            {
+                await CheckFreezeStatus();
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Selection Error: " + ex.Message);
+        }
+    }
+
+    private async Task OnMonthChanged(ChangeEventArgs e)
+    {
+        try
+        {
+            selectedMonth = e.Value?.ToString() ?? "";
+            StateHasChanged();
+            
+            if (!string.IsNullOrEmpty(selectedReportType) && !string.IsNullOrEmpty(selectedMonth))
+            {
+                await CheckFreezeStatus();
+            }
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Selection Error: " + ex.Message);
+        }
+    }
+
+    private async Task CheckFreezeStatus()
+    {
+        if (string.IsNullOrEmpty(selectedReportType) || string.IsNullOrEmpty(selectedMonth))
+        {
+            isFrozen = false;
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            isFrozen = await ReportService.IsReportFrozen(selectedReportType, selectedMonth);
+            StateHasChanged();
+        }
+        catch (Exception)
+        {
+            isFrozen = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DownloadExcel()
+    {
+        if (string.IsNullOrEmpty(selectedReportType) || string.IsNullOrEmpty(selectedMonth)) return;
+
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            var fileBytes = await ReportService.GenerateExcelReport(selectedReportType, selectedMonth);
+            var fileName = $"{selectedReportType}_{selectedMonth}.xlsx";
+
+            await JSRuntime.InvokeVoidAsync("eval", @"
+                window.saveAsFile = function (filename, bytesBase64) {
+                    var link = document.createElement('a');
+                    link.download = filename;
+                    link.href = 'data:application/octet-stream;base64,' + bytesBase64;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                };
+            ");
+
+            await JSRuntime.InvokeVoidAsync("saveAsFile", fileName, Convert.ToBase64String(fileBytes));
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    public class MonthOption
+    {
+        public string Text { get; set; }
+        public string Value { get; set; }
+    }
+}

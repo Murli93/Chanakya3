@@ -1,0 +1,829 @@
+﻿@page "/clienttasks"
+
+@layout ClientModule.ClientLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+
+<h3>Client Tasks</h3>
+
+<div class="row mb-3">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title mb-3">Create Task</h5>
+
+                @if (isLoading)
+                {
+                    <div class="mb-2"><div class="spinner-border spinner-border-sm" role="status"></div> Loading...</div>
+                }
+
+                @if (!string.IsNullOrEmpty(pageMessage))
+                {
+                    <div class="alert alert-info small mb-2">@pageMessage</div>
+                }
+
+                <div class="mb-2">
+                    <label class="form-label">Employee</label>
+                    <select class="form-select" @bind="taskInput.EmpCode">
+                        <option value="">-- Select employee --</option>
+                        @if (clientEmpCodes != null && clientEmpCodes.Any())
+                        {
+                            @foreach (var i in clientEmpCodes)
+                            {
+                                <option value="@i">@empDisplayMap.GetValueOrDefault(i, i)</option>
+                            }
+                        }
+                        else
+                        {
+                            <option disabled>-- no employees available --</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label">Subject</label>
+                    <input class="form-control" @bind="taskInput.Subject" />
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label">Task Type</label>
+                    <select class="form-select" @bind="taskInput.TaskType">
+                        <option value="">-- Select type --</option>
+                        <option value="Travel">Travel</option>
+                        <option value="Meeting">Meeting</option>
+                    </select>
+                </div>
+
+                <div class="mb-2 d-flex gap-2">
+                    <div class="flex-fill">
+                        <label class="form-label">Date From</label>
+                        <InputDate
+                                   @bind-Value="taskInput.DateFrom"
+                                   TValue="System.DateTime?"
+                                   AdditionalAttributes="DateFromAttributes" />
+                    </div>
+                    <div style="width:140px;">
+                        <label class="form-label">Time</label>
+                        <input type="time" class="form-control" @bind="taskInput.DateFromTime" />
+                    </div>
+                </div>
+
+                <div class="mb-2 d-flex gap-2">
+                    <div class="flex-fill">
+                        <label class="form-label">Date To</label>
+                        <InputDate
+                                   @bind-Value="taskInput.DateTo"
+                                   TValue="System.DateTime?"
+                                   AdditionalAttributes="DateToAttributes" />
+                    </div>
+                    <div style="width:140px;">
+                        <label class="form-label">Time</label>
+                        <input type="time" class="form-control" @bind="taskInput.DateToTime" />
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label">Details</label>
+                    <textarea class="form-control" rows="4" @bind="taskInput.Details"></textarea>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary" @onclick="SaveTask" disabled="@saving">Save Task</button>
+                    <button class="btn btn-outline-secondary" @onclick="ClearForm" disabled="@saving">Clear</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title mb-3">Tasks for RSO</h5>
+
+                <div class="mb-2 d-flex gap-2 align-items-center">
+                    <div class="btn-group" role="group" aria-label="Task status filter">
+                        <button class="btn @(selectedStatus == TaskStatus.All ? "btn-outline-primary active" : "btn-outline-secondary")"
+                                @onclick="async () => await SetStatus(TaskStatus.All)"
+                                disabled="@(tasksLoading)"
+                                title="All"
+                                aria-label="Filter: All">
+                            <i class="fa fa-list" aria-hidden="true"></i>
+                        </button>
+                        <button class="btn @(selectedStatus == TaskStatus.Pending ? "btn-outline-primary active" : "btn-outline-secondary")"
+                                @onclick="async () => await SetStatus(TaskStatus.Pending)"
+                                disabled="@(tasksLoading)"
+                                title="Pending"
+                                aria-label="Filter: Pending">
+                            <i class="fa fa-hourglass-half" aria-hidden="true"></i>
+                        </button>
+
+                        <button class="btn @(selectedStatus == TaskStatus.Running ? "btn-outline-primary active" : "btn-outline-secondary")"
+                                @onclick="async () => await SetStatus(TaskStatus.Running)"
+                                disabled="@(tasksLoading)"
+                                title="Running"
+                                aria-label="Filter: Running">
+                            <i class="fa fa-spinner fa-spin" aria-hidden="true"></i>
+                        </button>
+
+                        <button class="btn @(selectedStatus == TaskStatus.Completed ? "btn-outline-primary active" : "btn-outline-secondary")"
+                                @onclick="async () => await SetStatus(TaskStatus.Completed)"
+                                disabled="@(tasksLoading)"
+                                title="Completed"
+                                aria-label="Filter: Completed">
+                            <i class="fa fa-check" aria-hidden="true"></i>
+                        </button>
+                    </div>
+
+                    <button class="btn btn-sm btn-outline-primary" @onclick="LoadTasksForClient" disabled="@(tasksLoading)" title="Refresh" aria-label="Refresh tasks">
+                        <i class="fa fa-sync" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                @if (tasksLoading)
+                {
+                    <div><div class="spinner-border spinner-border-sm" role="status"></div> Loading tasks...</div>
+                }
+                else if (tasksList == null || !tasksList.Any())
+                {
+                    <div class="alert alert-info small mb-0">No tasks found for the selected client / employees.</div>
+                }
+                else
+                {
+                    <div class="table-responsive" style="max-height:400px; overflow:auto;">
+                        <table class="table table-sm table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Assigned To</th>
+                                    <th>HQ</th>
+                                    <th>Assigned By</th>
+                                    <th>Subject</th>
+                                    <th>Type</th>
+                                    <th>From</th>
+                                    <th>To</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var t in tasksList)
+                                {
+                                    <tr>
+                                        <td>@empDisplayMap.GetValueOrDefault(t.EmpCode, t.EmpCode)</td>
+                                        <td>@empHQMap.GetValueOrDefault(t.EmpCode, "")</td>
+                                        <td>@t.AssignBy</td>
+                                        <td>@t.Subject</td>
+                                        <td>@t.TaskType</td>
+                                        <td>@(t.DateFrom?.ToString("yyyy-MM-dd HH:mm") ?? "")</td>
+                                        <td>@(t.DateTo?.ToString("yyyy-MM-dd HH:mm") ?? "")</td>
+                                        <td>@(StatusIcon(t.Status))</td>
+                                        <td>
+                                            @* Remove Update button when task status is Completed *@
+                                            @if (!string.Equals(t.Status, "Completed", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <button class="btn btn-sm btn-outline-primary"
+                                                        @onclick="() => BeginEdit(t)"
+                                                        disabled="@(tasksLoading || updating)"
+                                                        title="Edit task"
+                                                        aria-label="Edit task">
+                                                    Update
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @* Editor panel shown on the same page (not inline in table) *@
+                    @if (editingTask != null)
+                    {
+                        <div class="card mt-3">
+                            <div class="card-body">
+                                <h6 class="card-title">Edit Task - @empDisplayMap.GetValueOrDefault(editingTask.EmpCode, editingTask.EmpCode)</h6>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Employee</label>
+                                    <input class="form-control" value="@empDisplayMap.GetValueOrDefault(editingTask.EmpCode, editingTask.EmpCode)" readonly />
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Subject</label>
+                                    <input class="form-control" value="@editingTask.Subject" readonly />
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Type</label>
+                                    <input class="form-control" value="@editingTask.TaskType" readonly />
+                                </div>
+
+                                <div class="mb-2 d-flex gap-2">
+                                    <div class="flex-fill">
+                                        <label class="form-label">Date From</label>
+                                        <input class="form-control" value="@(editingTask.DateFrom?.ToString("yyyy-MM-dd HH:mm") ?? "")" readonly />
+                                    </div>
+                                    <div class="flex-fill">
+                                        <label class="form-label">Date To</label>
+                                        <input class="form-control" value="@(editingTask.DateTo?.ToString("yyyy-MM-dd HH:mm") ?? "")" readonly />
+                                    </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Details</label>
+                                    <textarea class="form-control" rows="4" @bind="editingDetails" placeholder="Enter details..." disabled="@updating"></textarea>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Status</label>
+                                    <div class="btn-group" role="group" aria-label="Edit status">
+                                        <button type="button"
+                                                class="@GetStatusButtonClass(StatusPending)"
+                                                @onclick="() => SetEditingStatus(StatusPending)"
+                                                disabled="@(updating)"
+                                                aria-pressed="@(string.Equals(editingStatus, StatusPending, StringComparison.OrdinalIgnoreCase))">
+                                            Pending
+                                        </button>
+                                        <button type="button"
+                                                class="@GetStatusButtonClass(StatusRunning)"
+                                                @onclick="() => SetEditingStatus(StatusRunning)"
+                                                disabled="@(updating)"
+                                                aria-pressed="@(string.Equals(editingStatus, StatusRunning, StringComparison.OrdinalIgnoreCase))">
+                                            Running
+                                        </button>
+                                        <button type="button"
+                                                class="@GetStatusButtonClass(StatusCompleted)"
+                                                @onclick="() => SetEditingStatus(StatusCompleted)"
+                                                disabled="@(updating)"
+                                                aria-pressed="@(string.Equals(editingStatus, StatusCompleted, StringComparison.OrdinalIgnoreCase))">
+                                            Completed
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Progress</label>
+                                    <textarea class="form-control" rows="5" @bind="editingProgress" placeholder="Enter progress notes..." disabled="@updating"></textarea>
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    <button class="btn btn-success" @onclick="SaveUpdate" disabled="@updating">Save</button>
+                                    <button class="btn btn-outline-secondary" @onclick="CancelEdit" disabled="@updating">Cancel</button>
+                                    @if (updating)
+                                    {
+                                        <span class="small text-muted align-self-center">Saving...</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    // Local simple form model
+    private sealed class TaskInputModel
+    {
+        public string? EmpCode { get; set; }
+        public string? Subject { get; set; }
+        public string? TaskType { get; set; }
+        public string? Details { get; set; }
+
+        // Use nullable DateTime properties and bind with InputDate (TValue specified)
+        public DateTime? DateFrom { get; set; }
+        public DateTime? DateTo { get; set; }
+
+        // time inputs as TimeOnly? for correct binding in .NET 8
+        public TimeOnly? DateFromTime { get; set; }
+        public TimeOnly? DateToTime { get; set; }
+    }
+
+    private TaskInputModel taskInput = new()
+    {
+        DateFrom = DateTime.Today,
+        DateFromTime = new TimeOnly(9, 0),
+        DateToTime = new TimeOnly(17, 0)
+    };
+
+    // Now store client employee codes (from SKFemps) rather than Employee entities.
+    private List<string> clientEmpCodes = new();
+
+    // full list retrieved from DB (unfiltered)
+    private List<Chanakya3.Data.Tasks>? allTasksList;
+    // filtered list shown in UI
+    private List<Chanakya3.Data.Tasks>? tasksList;
+    private bool isLoading;
+    private bool tasksLoading;
+    private bool saving;
+    private bool updating;
+    private string pageMessage = "";
+    private int targetClgId;
+
+    // display map for dropdown: key = EmpCode, value = "EmpName-(EmpCode)"
+    private Dictionary<string, string> empDisplayMap = new();
+    // simple map: EmpCode -> EmpName (used for table display)
+    private Dictionary<string,string> empNameMap = new();
+    // simple map: EmpCode -> HQLocation (from SKFRso)
+    private Dictionary<string,string> empHQMap = new();
+
+    // Task status enum and selected filter (matches ClientLeave pattern)
+    private enum TaskStatus { All = 0, Pending = 1, Running = 2, Completed = 3 }
+    private TaskStatus selectedStatus = TaskStatus.Pending;
+
+    // Semaphore to serialize DB operations that share the same injected DbContext
+    private readonly System.Threading.SemaphoreSlim _dbSemaphore = new(1, 1);
+
+    // Editor state for page editor panel
+    private Chanakya3.Data.Tasks? editingTask;
+    private string? editingProgress;
+    private string? editingStatus;
+    private string? editingDetails;
+
+    // Attributes to prevent selecting dates before today.
+    private IReadOnlyDictionary<string, object> DateFromAttributes => new Dictionary<string, object>
+    {
+        ["min"] = DateTime.Today.ToString("yyyy-MM-dd"),
+        ["class"] = "form-control"
+    };
+
+    // DateTo must not be before DateFrom (fallback to today)
+    private IReadOnlyDictionary<string, object> DateToAttributes
+        => new Dictionary<string, object>
+        {
+            ["min"] = (taskInput.DateFrom ?? DateTime.Today).ToString("yyyy-MM-dd"),
+            ["class"] = "form-control"
+        };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (empNameMap == null) empNameMap = new Dictionary<string,string>();
+        if (!firstRender) return;
+
+        // get CLGID cookie
+        var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+        if (string.IsNullOrWhiteSpace(cookieValue))
+        {
+            NavigationManager.NavigateTo("/clientlogin", true);
+            return;
+        }
+        if (!int.TryParse(cookieValue, out int cid))
+        {
+            NavigationManager.NavigateTo("/clientlogin", true);
+            return;
+        }
+
+        targetClgId = cid;
+        await LoadEmployeesForClient(); 
+        await LoadTasksForClient();     
+        StateHasChanged();
+    }
+
+    private async Task LoadEmployeesForClient()
+    {
+        isLoading = true;
+        clientEmpCodes = new List<string>();
+        empDisplayMap.Clear();
+        empNameMap.Clear();
+        empHQMap.Clear();
+        pageMessage = "";
+
+        // 1) load EmpCodes from client DB first
+        var empCodesForClg = await DBCntxClient.SKFemps
+            .AsNoTracking()
+            .Where(s => s.ClgId == targetClgId && s.EmpCode != null)
+            .Select(s => s.EmpCode!)
+            .Distinct()
+            .ToListAsync();
+
+        if (!empCodesForClg.Any())
+        {
+            pageMessage = "No employees found for your client (CLGID).";
+            isLoading = false;
+            StateHasChanged();
+            return;
+        }
+
+        // 2) then use those codes to fetch names from master DbCntx
+        var empNames = await DbCntx.Employees
+            .AsNoTracking()
+            .Where(e => empCodesForClg.Contains(e.EmpCode))
+            .Select(e => new { e.EmpCode, e.EmpName })
+            .ToListAsync();
+
+        // Populate display map and preserve EmpCodes as option values
+        foreach (var code in empCodesForClg)
+        {
+            var match = empNames.FirstOrDefault(e => e.EmpCode == code);
+            var name = string.IsNullOrWhiteSpace(match?.EmpName) ? code : match.EmpName;
+            empDisplayMap[code] = $"{name}-({code})";
+            empNameMap[code] = name;
+        }
+
+        clientEmpCodes = empCodesForClg;
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadTasksForClient()
+    {
+        // serialize EF operations that use the injected DBCntxClient to avoid concurrent use
+        await _dbSemaphore.WaitAsync();
+        tasksLoading = true;
+        allTasksList = new List<Chanakya3.Data.Tasks>();
+        tasksList = new List<Chanakya3.Data.Tasks>();
+        empHQMap.Clear();
+        try
+        {
+            // prefer already-loaded SKFemps codes; fallback to querying SKFemps if empty
+            var empCodesForClg = (clientEmpCodes != null && clientEmpCodes.Any())
+                ? clientEmpCodes
+                : await DBCntxClient.SKFemps
+                    .AsNoTracking()
+                    .Where(s => s.ClgId == targetClgId && s.EmpCode != null)
+                    .Select(s => s.EmpCode!)
+                    .Distinct()
+                    .ToListAsync();
+
+            if (!empCodesForClg.Any())
+            {
+                allTasksList = new List<Chanakya3.Data.Tasks>();
+                tasksList = new List<Chanakya3.Data.Tasks>();
+                return;
+            }
+
+            // Determine current creator (AssignBy) from cookie - only show tasks created by this user
+            var clientNameFromCookie = (await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientName"))?.Trim();
+            var createdByFilter = !string.IsNullOrWhiteSpace(clientNameFromCookie) ? clientNameFromCookie : "WebUI";
+
+            // Restrict tasks to those emp codes present for this CLGID (from SKFemps) AND created by current user
+            allTasksList = await DBCntxClient.Tasks
+                .AsNoTracking()
+                .Where(t => t.EmpCode != null
+                            && empCodesForClg.Contains(t.EmpCode)
+                            && t.AssignBy == createdByFilter)
+                .OrderByDescending(t => t.AssignDt)
+                .ToListAsync();
+
+            // Ensure we have names for all EmpCodes in the tasks list
+            var codesInTasks = allTasksList
+                .Where(t => !string.IsNullOrEmpty(t.EmpCode))
+                .Select(t => t.EmpCode!)
+                .Distinct()
+                .ToList();
+            
+            var missing = codesInTasks.Where(c => !empNameMap.ContainsKey(c)).ToList();
+            if (missing.Any())
+            {
+                var namesFromMaster = await DbCntx.Employees
+                    .AsNoTracking()
+                    .Where(e => missing.Contains(e.EmpCode))
+                    .Select(e => new { e.EmpCode, e.EmpName })
+                    .ToListAsync();
+
+                foreach (var code in codesInTasks)
+                {
+                    if (!empNameMap.ContainsKey(code))
+                    {
+                        var match = namesFromMaster.FirstOrDefault(e => e.EmpCode == code);
+                        var name = string.IsNullOrWhiteSpace(match?.EmpName) ? code : match.EmpName;
+                        empNameMap[code] = name;
+                        empDisplayMap[code] = $"{name}-({code})";
+                    }
+                }
+            }
+
+            // Fetch HQ locations for employees shown in tasks from SKFRso
+            if (codesInTasks.Any())
+            {
+                var hqList = await DBCntxClient.SKFRso
+                    .AsNoTracking()
+                    .Where(r => codesInTasks.Contains(r.EmpCode))
+                    .Select(r => new { r.EmpCode, r.HQLocation })
+                    .ToListAsync();
+
+                foreach (var rec in hqList)
+                {
+                    if (!string.IsNullOrEmpty(rec.EmpCode))
+                    {
+                        empHQMap[rec.EmpCode!] = rec.HQLocation ?? string.Empty;
+                    }
+                }
+
+                // ensure keys exist for codes without SKFRso row
+                foreach (var code in codesInTasks)
+                {
+                    if (!empHQMap.ContainsKey(code))
+                    {
+                        empHQMap[code] = string.Empty;
+                    }
+                }
+            }
+
+            // Apply the selected status filter to prepare UI list
+            ApplyStatusFilter();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"LoadTasksForClient error: {ex}");
+        }
+        finally
+        {
+            tasksLoading = false;
+            _dbSemaphore.Release();
+            StateHasChanged();
+        }
+    }
+
+    private void ApplyStatusFilter()
+    {
+        if (allTasksList == null)
+        {
+            tasksList = new List<Chanakya3.Data.Tasks>();
+            return;
+        }
+
+        switch (selectedStatus)
+        {
+            case TaskStatus.All:
+                tasksList = allTasksList.ToList();
+                break;
+            case TaskStatus.Pending:
+                tasksList = allTasksList
+                    .Where(t => string.IsNullOrEmpty(t.Status) || string.Equals(t.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                break;
+            case TaskStatus.Running:
+                tasksList = allTasksList
+                    .Where(t => !string.IsNullOrEmpty(t.Status) && string.Equals(t.Status, "Running", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                break;
+            case TaskStatus.Completed:
+                tasksList = allTasksList
+                    .Where(t => !string.IsNullOrEmpty(t.Status) && string.Equals(t.Status, "Completed", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                break;
+            default:
+                tasksList = allTasksList.ToList();
+                break;
+        }
+    }
+
+    private async Task SetStatus(TaskStatus status)
+    {
+        if (selectedStatus == status || tasksLoading) return;
+        selectedStatus = status;
+        await LoadTasksForClient();
+    }
+
+    private Task ResetStatusFilter()
+    {
+        selectedStatus = TaskStatus.All;
+        ApplyStatusFilter();
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task SaveTask()
+    {
+        pageMessage = "";
+
+        // enforce date rules server-side as well
+        if (taskInput.DateFrom.HasValue && taskInput.DateFrom.Value.Date < DateTime.Today)
+        {
+            pageMessage = "Date From cannot be before today.";
+            return;
+        }
+
+        if (taskInput.DateTo.HasValue && taskInput.DateFrom.HasValue && taskInput.DateTo.Value.Date < taskInput.DateFrom.Value.Date)
+        {
+            pageMessage = "Date To cannot be before Date From.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(taskInput.EmpCode))
+        {
+            pageMessage = "Please select an employee.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(taskInput.Subject))
+        {
+            pageMessage = "Please enter a subject.";
+            return;
+        }
+
+        // ensure selected EmpCode belongs to SKFemps for this client
+        if (clientEmpCodes == null || !clientEmpCodes.Contains(taskInput.EmpCode))
+        {
+            pageMessage = "Selected employee is not valid for your client.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            var clientNameFromCookie = (await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientName"))?.Trim();
+            var userName = !string.IsNullOrWhiteSpace(clientNameFromCookie) ? clientNameFromCookie : "WebUI";
+
+            // combine date + time (if present)
+            DateTime? combinedFrom = taskInput.DateFrom;
+            if (combinedFrom.HasValue && taskInput.DateFromTime.HasValue)
+            {
+                combinedFrom = combinedFrom.Value.Date + taskInput.DateFromTime.Value.ToTimeSpan();
+            }
+
+            DateTime? combinedTo = taskInput.DateTo;
+            if (combinedTo.HasValue && taskInput.DateToTime.HasValue)
+            {
+                combinedTo = combinedTo.Value.Date + taskInput.DateToTime.Value.ToTimeSpan();
+            }
+
+            var entity = new Chanakya3.Data.Tasks
+            {
+                EmpCode = taskInput.EmpCode,
+                AssignBy = userName,
+                AssignDt = DateTime.Now,
+                DateFrom = combinedFrom,
+                DateTo = combinedTo,
+                TaskType = string.IsNullOrWhiteSpace(taskInput.TaskType) ? null : taskInput.TaskType,
+                Subject = string.IsNullOrWhiteSpace(taskInput.Subject) ? null : taskInput.Subject,
+                Details = string.IsNullOrWhiteSpace(taskInput.Details) ? null : taskInput.Details,
+                Status = "Pending",
+                StatusDt = DateTime.Now,
+                StatusBy = userName,
+                Progress = null
+            };
+
+            await DBCntxClient.Tasks.AddAsync(entity);
+            await DBCntxClient.SaveChangesAsync();
+
+            pageMessage = "Task saved.";
+            ClearForm();
+            await LoadTasksForClient();
+        }
+        catch (DbUpdateException dbEx)
+        {
+            Console.Error.WriteLine($"SaveTask DbUpdateException: {dbEx}");
+            pageMessage = "Error saving task (DB error).";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"SaveTask error: {ex}");
+            pageMessage = "Error saving task.";
+        }
+        finally
+        {
+            saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ClearForm()
+    {
+        taskInput = new TaskInputModel
+        {
+            DateFrom = DateTime.Today,
+            DateFromTime = new TimeOnly(9, 0),
+            DateToTime = new TimeOnly(17, 0)
+        };
+    }
+
+    // Begin editing a specific task (open editor panel on same page)
+    private void BeginEdit(Chanakya3.Data.Tasks t)
+    {
+        editingTask = t;
+        editingStatus = string.IsNullOrWhiteSpace(t.Status) ? "Pending" : t.Status;
+        editingProgress = t.Progress;
+        editingDetails = t.Details;
+        pageMessage = "";
+        StateHasChanged();
+    }
+
+    private void CancelEdit()
+    {
+        editingTask = null;
+        editingProgress = null;
+        editingStatus = null;
+        editingDetails = null;
+        StateHasChanged();
+    }
+
+    // Set editingStatus from a button click
+    private void SetEditingStatus(string status)
+    {
+        editingStatus = string.IsNullOrWhiteSpace(status) ? null : status;
+    }
+
+    // Return a Bootstrap button class for the status button
+    private string GetStatusButtonClass(string status)
+    {
+        var isActive = string.Equals(editingStatus, status, StringComparison.OrdinalIgnoreCase);
+        return isActive ? "btn btn-primary" : "btn btn-outline-secondary";
+    }
+
+    // Save update from same-page editor panel
+    private async Task SaveUpdate()
+    {
+        if (editingTask == null) return;
+
+        updating = true;
+        await _dbSemaphore.WaitAsync();
+        try
+        {
+            var entity = await DBCntxClient.Tasks.FindAsync(editingTask.TID);
+            if (entity == null)
+            {
+                pageMessage = "Task not found.";
+                return;
+            }
+
+            // Only allow explicit statuses used in UI
+            var newStatus = string.IsNullOrWhiteSpace(editingStatus) ? null : editingStatus.Trim();
+            if (!string.IsNullOrEmpty(newStatus)
+                && !string.Equals(newStatus, "Pending", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(newStatus, "Running", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(newStatus, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                pageMessage = "Invalid status.";
+                return;
+            }
+
+            entity.Status = newStatus;
+            entity.Progress = string.IsNullOrWhiteSpace(editingProgress) ? null : editingProgress;
+            entity.Details = string.IsNullOrWhiteSpace(editingDetails) ? null : editingDetails;
+            var clientNameFromCookie = (await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientName"))?.Trim();
+            var userName = !string.IsNullOrWhiteSpace(clientNameFromCookie) ? clientNameFromCookie : "WebUI";
+            entity.StatusBy = userName;
+            entity.StatusDt = DateTime.Now;
+
+            await DBCntxClient.SaveChangesAsync();
+
+            // Update in-memory list (allTasksList) so UI reflects change immediately
+            var inAll = allTasksList?.FirstOrDefault(x => x.TID == entity.TID);
+            if (inAll != null)
+            {
+                inAll.Status = entity.Status;
+                inAll.Progress = entity.Progress;
+                inAll.Details = entity.Details;
+                inAll.StatusBy = entity.StatusBy;
+                inAll.StatusDt = entity.StatusDt;
+            }
+
+            ApplyStatusFilter();
+            pageMessage = "Task updated.";
+            editingTask = null;
+        }
+        catch (DbUpdateException dbEx)
+        {
+            Console.Error.WriteLine($"SaveUpdate DbUpdateException: {dbEx}");
+            pageMessage = "Error updating task (DB error).";
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"SaveUpdate error: {ex}");
+            pageMessage = "Error updating task.";
+        }
+        finally
+        {
+            updating = false;
+            _dbSemaphore.Release();
+            StateHasChanged();
+        }
+    }
+
+    // Render status as an accessible icon (fallback to text if unknown)
+    private MarkupString StatusIcon(string? status)
+    {
+        var s = (status ?? string.Empty).Trim();
+
+        if (string.IsNullOrEmpty(s) || string.Equals(s, "Pending", StringComparison.OrdinalIgnoreCase))
+        {
+            return new MarkupString("<span class=\"text-warning\" title=\"Pending\" aria-label=\"Pending\"><i class=\"fa fa-hourglass-half\" aria-hidden=\"true\"></i></span>");
+        }
+
+        if (string.Equals(s, "Running", StringComparison.OrdinalIgnoreCase))
+        {
+            return new MarkupString("<span class=\"text-primary\" title=\"Running\" aria-label=\"Running\"><i class=\"fa fa-spinner fa-spin\" aria-hidden=\"true\"></i></span>");
+        }
+
+        if (string.Equals(s, "Completed", StringComparison.OrdinalIgnoreCase))
+        {
+            return new MarkupString("<span class=\"text-success\" title=\"Completed\" aria-label=\"Completed\"><i class=\"fa fa-check\" aria-hidden=\"true\"></i></span>");
+        }
+
+        // Fallback: show safe encoded text for unknown statuses
+        var encoded = System.Net.WebUtility.HtmlEncode(s);
+        return new MarkupString($"<span title=\"{encoded}\" aria-label=\"{encoded}\">{encoded}</span>");
+    }
+
+    private const string StatusPending = "Pending";
+    private const string StatusRunning = "Running";
+    private const string StatusCompleted = "Completed";
+}

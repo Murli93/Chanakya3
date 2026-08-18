@@ -1,0 +1,179 @@
+﻿@page "/login"
+@using Microsoft.AspNetCore.Components.Forms
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject IConfiguration Configuration
+@using System.Data.SqlClient
+
+
+<div class="login-enterprise d-flex justify-content-center align-items-center min-vh-100">
+    <div class="card shadow login-panel" style="width: 100%; max-width: 400px;">
+        <div class="card-body">
+            <div class="text-center mb-4">
+                <img src="/images/Chanakya3 512.png" alt="Logo" class="mb-2" style="max-width: 100px;" />
+                <h3 class="mb-0">Sign In</h3>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Message))
+            {
+                <div class="alert alert-danger text-center py-2" role="alert">@Message</div>
+            }
+
+            <EditForm Model="formData" OnValidSubmit="OnSubmit">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label for="EmpCode" class="form-label">Employee Code</label>
+                    <InputText id="EmpCode" class="form-control" @bind-Value="formData.EmpCode" placeholder="Enter your 7-digit Employee Code" />
+                    <span class="text-danger small">@EmpCodeError</span>
+                </div>
+
+                @if (!OtpFieldEnabled)
+                {
+                    <button type="button" class="btn btn-primary w-100 mb-3" @onclick="SendOTP">Send OTP</button>
+                }
+
+                <div class="mb-3" style="@(OtpFieldEnabled ? "" : "display:none;")">
+                    <label for="OTP" class="form-label">Enter OTP</label>
+                    <InputText id="OTP" class="form-control" @bind-Value="formData.OtpCode" placeholder="Enter OTP" />
+                </div>
+
+                <div class="form-check mb-3" style="@(OtpFieldEnabled ? "" : "display:none;")">
+                    <InputCheckbox id="RememberMe" class="form-check-input" @bind-Value="formData.RememberMe" />
+                    <label class="form-check-label" for="RememberMe">Remember Me</label>
+                </div>
+
+                <div class="mb-3" style="@(OtpFieldEnabled ? "" : "display:none;")">
+                    <label for="RememberPeriod" class="form-label">Remember Period</label>
+                    <select id="RememberPeriod" class="form-select" @bind="formData.SelectedPeriod">
+                        <option value="1">1 Day</option>
+                        <option value="2">2 Days</option>
+                        <option value="7">7 Days</option>
+                        <option value="30">1 Month</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-success w-100" style="@(OtpFieldEnabled ? "" : "display:none;")">Submit</button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+	private LoginForm formData = new LoginForm();
+	private string EmpCodeError { get; set; }
+	private bool OtpFieldEnabled { get; set; } = false;
+	private string Message { get; set; }
+	private bool _checkedAuth = false;
+	private string cnstr()
+	{
+		return Configuration.GetConnectionString("NSB9");
+	}
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (firstRender && !_checkedAuth)
+		{
+			_checkedAuth = true;
+			var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+			var empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+			if (!string.IsNullOrEmpty(empCode) && !string.IsNullOrEmpty(empName))
+			{
+				NavigationManager.NavigateTo("/home");
+			}
+			StateHasChanged();
+		}
+	}
+
+	private async Task SendOTP()
+	{
+		try
+		{
+			// Call the stored procedure Ag_SendOTP to validate employee and send OTP
+			using (var connection = new SqlConnection(cnstr()))
+			{
+				await connection.OpenAsync();
+
+				var command = new SqlCommand("Ag_SendOTP", connection)
+					{
+						CommandType = System.Data.CommandType.StoredProcedure
+					};
+				command.Parameters.AddWithValue("@EmpCode", formData.EmpCode);
+
+				var reader = await command.ExecuteReaderAsync();
+				if (reader.Read())
+				{
+					var status = reader.GetInt32(reader.GetOrdinal("Status"));
+					var msg = reader.GetString(reader.GetOrdinal("msg"));
+
+					if (status == 0)
+					{
+						Message = msg;
+						OtpFieldEnabled = true; // Enable OTP input field
+					}
+					else
+					{
+						Message = msg;
+						OtpFieldEnabled = false; // OTP not sent, disable input
+					}
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Message = $"Error sending OTP: {ex.Message}";
+		}
+	}
+
+	private async Task OnSubmit()
+	{
+		try
+		{
+			using (var connection = new SqlConnection(cnstr()))
+			{
+				await connection.OpenAsync();
+
+				var command = new SqlCommand("Ag_CheckOTP", connection)
+					{
+						CommandType = System.Data.CommandType.StoredProcedure
+					};
+				command.Parameters.AddWithValue("@EmpCode", formData.EmpCode);
+				command.Parameters.AddWithValue("@OTP", formData.OtpCode);
+
+				var reader = await command.ExecuteReaderAsync();
+				if (reader.Read())
+				{
+					var status = reader.GetInt32(reader.GetOrdinal("Status"));
+					var empName = reader["EmpName"] as string;
+					var message = reader["msg"] as string;
+
+					if (status == 0)
+					{
+						var expirationDate = DateTime.UtcNow.AddDays(formData.SelectedPeriod);
+						var CkOp = new CookieOptions { Expires = expirationDate };
+
+						await JSRuntime.InvokeVoidAsync("localStorage.setItem", "EmpCode", formData.EmpCode);
+						await JSRuntime.InvokeVoidAsync("localStorage.setItem", "EmpName", empName);
+						await JSRuntime.InvokeVoidAsync("localStorage.setItem", "RememberMe", formData.RememberMe.ToString());
+
+						NavigationManager.NavigateTo("/Home"); // Redirect to Home page
+					}
+					else
+					{
+						Message = message; // Invalid OTP
+					}
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Message = $"Error during login: {ex.Message}";
+		}
+	}
+
+	private class LoginForm
+	{
+		public string EmpCode { get; set; }
+		public string OtpCode { get; set; }
+		public bool RememberMe { get; set; } = false;
+		public int SelectedPeriod { get; set; } = 1; // Default to 1 day
+	}
+}

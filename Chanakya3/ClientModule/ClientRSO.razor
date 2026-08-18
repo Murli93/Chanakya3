@@ -1,0 +1,1146 @@
+﻿@page "/clientrso"
+@layout ClientModule.ClientLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@using System.Text
+@using System.Linq
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+
+<h3>RSO Management</h3>
+
+@if (isCheckingAuth)
+{
+    <div class="text-muted">Checking login...</div>
+}
+else if (!isAuthenticated)
+{
+    <div class="alert alert-warning">Not authenticated. Redirecting to login...</div>
+}
+else
+{
+    @if (managingClients)
+    {
+        <div class="card shadow-sm">
+
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Manage RBM / ZSM</h5>
+
+                <div>
+                    @if (!addingClient)
+                    {
+                        <button class="btn btn-sm btn-success me-2"
+                                @onclick="ShowAddClientForm">
+                            Add New
+                        </button>
+                        <button class="btn btn-sm btn-outline-primary"
+                                @onclick="BackToRsoManagement">
+                            <i class="fa fa-arrow-left me-1"></i>Back
+                        </button>
+                    }
+
+                    @if (addingClient)
+                    {
+                        <button class="btn btn-sm btn-secondary me-2"
+                                @onclick="BackToManagerList">
+                            <i class="fa fa-arrow-left me-1"></i>Back to List
+                        </button>
+                    }
+
+
+                </div>
+            </div>
+
+            <div class="card-body">
+
+                @if (!addingClient)
+                {
+                    <table class="table table-bordered table-sm">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Mobile</th>
+                                <th>Email</th>
+                                <th>Designation</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var c in managerList)
+                            {
+                                <tr>
+                                    <td>@c.ClientName</td>
+                                    <td>@c.MobileNo</td>
+                                    <td>@c.EmailId</td>
+                                    <td>@c.ClientDesign</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-danger"
+                                        @onclick="() => DeleteManager(c.CLGID)">
+                                            Delete
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <form @onsubmit="SaveClient" @onsubmit:preventDefault>
+                        <div class="row g-2">
+
+                            <div class="col-md-3">
+                                <label>Name</label>
+                                <InputText class="form-control"
+                                @bind-Value="newClientName" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>Mobile</label>
+                                <InputText class="form-control"
+                                @bind-Value="newMobileNo" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>Email</label>
+                                <InputText class="form-control"
+                                @bind-Value="newEmailId" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>Designation</label>
+                                <InputSelect class="form-select"
+                                @bind-Value="newClientDesign">
+                                    <option value="">--Select--</option>
+                                    <option value="RBM">RBM</option>
+                                    <option value="ZSM">ZSM</option>
+                                </InputSelect>
+                            </div>
+
+                        </div>
+
+                        <div class="mt-3">
+                            <button class="btn btn-success">
+                                Save
+                            </button>
+                        </div>
+
+                    </form>
+                }
+
+            </div>
+        </div>
+    }
+    else
+    {
+        @if (!adding && !editing)
+        {
+            <div class="d-flex justify-content-end gap-2 mb-2">
+
+                @if (canManageRso)
+                {
+                    <button class="btn btn-sm btn-success"
+                            @onclick="AddNewRso">
+                        <i class="fa fa-plus me-1"></i> Add New RSO
+                    </button>
+
+                    <button class="btn btn-sm btn-primary"
+                            @onclick="OpenClientManager">
+                        <i class="fa fa-users me-1"></i> Manage RBM/ZSM
+                    </button>
+                }
+
+                <button class="btn btn-sm btn-outline-secondary"
+                        @onclick="ExportCsv"
+                        disabled="@isLoading">
+                    <i class="fa fa-file-csv me-1"></i> Export CSV
+                </button>
+            </div>
+        }
+        @if (adding)
+        { 
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h5>Add New RSO</h5>
+
+                    <EditForm Model="@addRsoModel" OnValidSubmit="SaveNew">
+                        <div class="row g-2">
+
+                            <div class="col-md-3">
+                                <label>Emp Code</label>
+                                <InputText class="form-control"
+                                           @bind-Value="addRsoModel.EmpCode" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>HQ Location</label>
+                                <InputText class="form-control"
+                                           @bind-Value="addRsoModel.HQLocation" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>Zone</label>
+                                <InputText class="form-control"
+                                           @bind-Value="addRsoModel.Zone" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>State</label>
+                                <InputText class="form-control"
+                                           @bind-Value="addRsoModel.State" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>RBM</label>
+                                <InputSelect class="form-select"
+                                             @bind-Value="addRsoModel.RBMClgId">
+                                    <option value="">--Select--</option>
+                                    @foreach (var c in rbmList)
+                                    {
+                                        <option value="@c.CLGID">@c.ClientName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>ZSM</label>
+                                <InputSelect class="form-select"
+                                             @bind-Value="addRsoModel.ZSMClgId">
+                                    <option value="">--Select--</option>
+                                    @foreach (var c in zsmList)
+                                    {
+                                        <option value="@c.CLGID">@c.ClientName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label>SKF Head</label>
+                                <InputSelect class="form-select"
+                                             @bind-Value="addRsoModel.ClntClgId">
+                                    <option value="">--Select--</option>
+                                    @foreach (var c in skfList)
+                                    {
+                                        <option value="@c.CLGID">@c.ClientName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                        </div>
+
+                        <div class="mt-3 d-flex gap-2">
+                            <button class="btn btn-success" type="submit">
+                                Save
+                            </button>
+
+                            <button class="btn btn-secondary"
+                                    type="button"
+                                    @onclick="CancelEdit">
+                                Back to List
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        }
+        else if (!editing)
+        {
+            <div class="card shadow-sm">
+                <div class="card-body p-0">
+                    <div class="table-responsive" style="font-size: 0.85rem">
+                        <table class="table table-hover table-bordered mb-0 align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>EmpCode</th>
+
+                                    <th>
+                                        <button class="btn btn-link p-0 d-flex align-items-center" type="button" @onclick='() => SortBy("EmpName")' aria-label="Sort by EmpName">
+                                            <span>EmpName</span>
+                                            @if (currentSortColumn == "EmpName")
+                                            {
+                                                @if (sortAscending)
+                                                {
+                                                    <i class="fa fa-sort-up ms-1" aria-hidden="true"></i>
+                                                }
+                                                else
+                                                {
+                                                    <i class="fa fa-sort-down ms-1" aria-hidden="true"></i>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <i class="fa fa-sort text-muted ms-1" aria-hidden="true"></i>
+                                            }
+                                        </button>
+                                    </th>
+
+                                    <th>
+                                        <button class="btn btn-link p-0 d-flex align-items-center" type="button" @onclick='() => SortBy("HQLocation")' aria-label="Sort by HQLocation">
+                                            <span>HQLocation</span>
+                                            @if (currentSortColumn == "HQLocation")
+                                            {
+                                                @if (sortAscending)
+                                                {
+                                                    <i class="fa fa-sort-up ms-1" aria-hidden="true"></i>
+                                                }
+                                                else
+                                                {
+                                                    <i class="fa fa-sort-down ms-1" aria-hidden="true"></i>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <i class="fa fa-sort text-muted ms-1" aria-hidden="true"></i>
+                                            }
+                                        </button>
+                                    </th>
+
+                                    <th>
+                                        <button class="btn btn-link p-0 d-flex align-items-center" type="button" @onclick='() => SortBy("Zone")' aria-label="Sort by Zone">
+                                            <span>Zone</span>
+                                            @if (currentSortColumn == "Zone")
+                                            {
+                                                @if (sortAscending)
+                                                {
+                                                    <i class="fa fa-sort-up ms-1" aria-hidden="true"></i>
+                                                }
+                                                else
+                                                {
+                                                    <i class="fa fa-sort-down ms-1" aria-hidden="true"></i>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <i class="fa fa-sort text-muted ms-1" aria-hidden="true"></i>
+                                            }
+                                        </button>
+                                    </th>
+
+                                    <th>State</th>
+                                    <th>DOJ</th>
+
+                                    <th>
+                                        <button class="btn btn-link p-0 d-flex align-items-center" type="button" @onclick='() => SortBy("RBM")' aria-label="Sort by RBM">
+                                            <span>RBM</span>
+                                            @if (currentSortColumn == "RBM")
+                                            {
+                                                @if (sortAscending)
+                                                {
+                                                    <i class="fa fa-sort-up ms-1" aria-hidden="true"></i>
+                                                }
+                                                else
+                                                {
+                                                    <i class="fa fa-sort-down ms-1" aria-hidden="true"></i>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <i class="fa fa-sort text-muted ms-1" aria-hidden="true"></i>
+                                            }
+                                        </button>
+                                    </th>
+
+                                    <th>
+                                        <button class="btn btn-link p-0 d-flex align-items-center" type="button" @onclick='() => SortBy("ZSM")' aria-label="Sort by ZSM">
+                                            <span>ZSM</span>
+                                            @if (currentSortColumn == "ZSM")
+                                            {
+                                                @if (sortAscending)
+                                                {
+                                                    <i class="fa fa-sort-up ms-1" aria-hidden="true"></i>
+                                                }
+                                                else
+                                                {
+                                                    <i class="fa fa-sort-down ms-1" aria-hidden="true"></i>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <i class="fa fa-sort text-muted ms-1" aria-hidden="true"></i>
+                                            }
+                                        </button>
+                                    </th>
+
+                                    <th>SKFHead</th>
+                                    <th class="text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (isLoading)
+                                {
+                                    <tr>
+                                        <td colspan="10" class="text-center py-4">
+                                            <div class="spinner-border text-primary" role="status"></div>
+                                        </td>
+                                    </tr>
+                                }
+                                else if (rsoList == null || !rsoList.Any())
+                                {
+                                    <tr>
+                                        <td colspan="10" class="text-center py-4">
+                                            <div class="alert alert-info mb-0">No RSO records found for this client.</div>
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var r in rsoList)
+                                    {
+                                        <tr>
+                                            <td>@r.EmpCode</td>
+                                            <td>@r.EmpName</td>
+                                            <td>@r.HQLocation</td>
+                                            <td>@r.Zone</td>
+                                            <td>@r.State</td>
+                                            <td>@(r.Doj?.ToString("yyyy-MM-dd") ?? "")</td>
+                                            <td>@r.RBMName</td>
+                                            <td>@r.ZSMName</td>
+                                            <td>@r.SKFHeadName</td>
+                                            <td class="text-center">
+                                                <button class="btn btn-sm btn-outline-primary me-1"
+                                                @onclick="() => EditRow(r.EmpCode)">
+                                                    Edit
+                                                </button>
+
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <h5>"Edit RSO"</h5>
+                    <EditForm Model="editModel" OnValidSubmit="SaveRecord">
+                        <div class="row g-2">
+                            <div class="col-md-3">
+                                <label class="form-label">EmpCode</label>
+                                <InputText class="form-control"
+                                @bind-Value="editModel.EmpCode"
+                                readonly="@(!adding)" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">EmpName</label>
+                                <InputText class="form-control"
+                                @bind-Value="editModel.EmpName"
+                                readonly="@(!adding)" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">DOJ</label>
+                                <InputDate class="form-control"
+                                @bind-Value="editModel.Doj"
+                                disabled="@(!adding)" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">HQLocation</label>
+                                <InputText class="form-control" @bind-Value="editModel.HQLocation" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Zone</label>
+                                <InputText class="form-control" @bind-Value="editModel.Zone" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">State</label>
+                                <InputText class="form-control" @bind-Value="editModel.State" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">RBM</label>
+                                <InputSelect class="form-select" @bind-Value="editModel.RBMClgId">
+                                    <option value="">--</option>
+                                    @foreach (var c in rbmList)
+                                    {
+                                        <option value="@c.CLGID">@c.ClientName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">ZSM</label>
+                                <InputSelect class="form-select" @bind-Value="editModel.ZSMClgId">
+                                    <option value="">--</option>
+                                    @foreach (var c in zsmList)
+                                    {
+                                        <option value="@c.CLGID">@c.ClientName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">SKFHead</label>
+                                <InputSelect class="form-select" @bind-Value="editModel.ClntClgId">
+                                    <option value="">--</option>
+                                    @foreach (var c in skfList)
+                                    {
+                                        <option value="@c.CLGID">@c.ClientName</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 d-flex gap-2">
+                            <button class="btn btn-primary" type="submit" disabled="@saving">
+                                @if (saving)
+                                {
+                                    <span class="spinner-border spinner-border-sm"></span>
+                                }
+                                Save
+                            </button>
+
+                            <button class="btn btn-outline-secondary" type="button" @onclick="CancelEdit" disabled="@saving">Back to list</button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        }
+    }
+
+}
+@code {
+    private sealed class RsoViewItem
+    {
+        public string? EmpCode { get; init; }
+        public string? EmpName { get; set; }
+        public string? HQLocation { get; set; }
+        public string? Zone { get; set; }
+        public string? State { get; set; }
+        public DateTime? Doj { get; set; }
+        public int? RBMClgId { get; set; }
+        public int? ZSMClgId { get; set; }
+        public int? ClntClgId { get; set; }
+        public string? RBMName { get; set; }
+        public string? ZSMName { get; set; }
+        public string? SKFHeadName { get; set; }
+        public DateTime? LvDt { get; set; }
+    }
+
+    private sealed class EditModel
+    {
+        public string? EmpCode { get; set; }
+        public string? EmpName { get; set; }
+        public string? HQLocation { get; set; }
+        public string? Zone { get; set; }
+        public string? State { get; set; }
+        public DateTime? Doj { get; set; }
+        public int? RBMClgId { get; set; }
+        public int? ZSMClgId { get; set; }
+        public int? ClntClgId { get; set; }
+    }
+
+    private sealed class AddRsoModel
+    {
+        public string? EmpCode { get; set; }
+        public string? HQLocation { get; set; }
+        public string? Zone { get; set; }
+        public string? State { get; set; }
+        public int? RBMClgId { get; set; }
+        public int? ZSMClgId { get; set; }
+        public int? ClntClgId { get; set; }
+    }
+
+    private List<RsoViewItem>? rsoList;
+    private bool isLoading = true;
+    private bool isCheckingAuth = true;
+    private bool isAuthenticated = false;
+    private int targetClgId;
+    private bool adding = false;
+    private bool editing = false;
+    private EditModel editModel = new();
+    private List<Chanakya3.Data.ClientLogin> rbmList = new();
+    private List<Chanakya3.Data.ClientLogin> zsmList = new();
+    private List<Chanakya3.Data.ClientLogin> skfList = new();
+    private bool canManageRso = false;
+    private bool saving = false;
+
+
+    private bool managingClients = false;
+    private bool addingClient = false;
+
+    private List<Chanakya3.Data.ClientLogin> managerList = new();
+
+    private string? newClientName;
+    private string? newMobileNo;
+    private string? newEmailId;
+    private string? newClientDesign;
+
+    private string currentUserName = "";
+
+    private AddRsoModel addRsoModel = new();
+
+    // sorting state
+    private string currentSortColumn = "EmpCode";
+    private bool sortAscending = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            isCheckingAuth = true;
+            StateHasChanged();
+
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            if (!int.TryParse(cookieValue, out var cid))
+            {
+                // redirect to login
+                isAuthenticated = false;
+                isCheckingAuth = false;
+                StateHasChanged();
+                NavigationManager.NavigateTo("/clientlogin", true);
+                return;
+            }
+
+            targetClgId = cid;
+            isAuthenticated = true;
+            isCheckingAuth = false;
+
+            var loginUser = await DbCntx.clientLogin
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.CLGID == targetClgId);
+
+            currentUserName = loginUser?.ClientName ?? "System";
+
+            canManageRso = loginUser?.ClientDesign == "NSBBPO";
+
+            await LoadLists();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadLists()
+    {
+        isLoading = true;
+        rsoList = null;
+
+        try
+        {
+            // 1) Get empCodes for this client from SKFemps
+            var empCodes = await DBCntxClient.SKFemps
+                .AsNoTracking()
+                .Where(s => s.ClgId == targetClgId && s.EmpCode != null)
+                .Select(s => s.EmpCode!)
+                .Distinct()
+                .ToListAsync();
+
+            if (!empCodes.Any())
+            {
+                rsoList = new List<RsoViewItem>();
+                return;
+            }
+
+            // 2) Load SKFRso rows that match these empCodes
+            var skfRows = await DBCntxClient.SKFRso
+                .AsNoTracking()
+                .Where(s => s.EmpCode != null && empCodes.Contains(s.EmpCode!))
+                .ToListAsync();
+
+
+            // 3) load employee details from main DbCntx
+            var employees = await DbCntx.Employees
+                .AsNoTracking()
+                .Where(e => empCodes.Contains(e.EmpCode) && e.LvDt == null)
+                .ToListAsync();
+
+            var empMap = employees.ToDictionary(e => e.EmpCode, StringComparer.OrdinalIgnoreCase);
+
+            // 4) gather distinct client login ids used in SKFRso to resolve names
+            var clientIds = skfRows
+                .SelectMany(s => new int?[] { s.RBMClgId, s.ZSMClgId, s.ClntClgId })
+                .Where(x => x.HasValue)
+                .Select(x => x!.Value)
+                .Distinct()
+                .ToList();
+
+            // 5) load client login names from DbCntx.clientLogin (shared DbCntx)
+            var clientLogins = clientIds.Any()
+                ? await DbCntx.clientLogin.AsNoTracking().Where(c => clientIds.Contains(c.CLGID)).ToListAsync()
+                : new List<Chanakya3.Data.ClientLogin>();
+
+            var clientMap = clientLogins.ToDictionary(c => c.CLGID);
+
+            // Prepare lists for dropdowns (RBM/ZSM/SKF) from DbCntx.clientLogin
+            rbmList = await DbCntx.clientLogin.AsNoTracking().Where(c => c.ClientDesign == "RBM").ToListAsync();
+            zsmList = await DbCntx.clientLogin.AsNoTracking().Where(c => c.ClientDesign == "ZSM").ToListAsync();
+            skfList = await DbCntx.clientLogin.AsNoTracking().Where(c => c.ClientDesign == "SKF").ToListAsync();
+
+            // 6) build view model
+            rsoList = skfRows.Select(s =>
+            {
+                empMap.TryGetValue(s.EmpCode ?? "", out var emp);
+                clientMap.TryGetValue(s.RBMClgId ?? 0, out var rbm);
+                clientMap.TryGetValue(s.ZSMClgId ?? 0, out var zsm);
+                clientMap.TryGetValue(s.ClntClgId ?? 0, out var skfh);
+
+                return new RsoViewItem
+                {
+                    EmpCode = s.EmpCode,
+                    HQLocation = s.HQLocation,
+                    Zone = s.Zone,
+                    State = s.State,
+                    Doj = emp?.Doj,
+                    EmpName = emp?.EmpName,
+                    RBMClgId = s.RBMClgId,
+                    ZSMClgId = s.ZSMClgId,
+                    ClntClgId = s.ClntClgId,
+                    RBMName = rbm?.ClientName,
+                    ZSMName = zsm?.ClientName,
+                    SKFHeadName = skfh?.ClientName,
+                    LvDt = emp?.LvDt
+                };
+            }).Where(r => r.LvDt == null)
+            .ToList();
+
+            // apply any active sort
+            ApplySort();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("LoadLists error: " + ex.ToString());
+            rsoList = new List<RsoViewItem>();
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ApplySort()
+    {
+        if (rsoList == null) return;
+
+        switch (currentSortColumn)
+        {
+            case "EmpName":
+                rsoList = sortAscending
+                    ? rsoList.OrderBy(r => r.EmpName ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList()
+                    : rsoList.OrderByDescending(r => r.EmpName ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
+                break;
+
+            case "HQLocation":
+                rsoList = sortAscending
+                    ? rsoList.OrderBy(r => r.HQLocation ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList()
+                    : rsoList.OrderByDescending(r => r.HQLocation ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
+                break;
+
+            case "Zone":
+                rsoList = sortAscending
+                    ? rsoList.OrderBy(r => r.Zone ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList()
+                    : rsoList.OrderByDescending(r => r.Zone ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
+                break;
+
+            case "RBM":
+                rsoList = sortAscending
+                    ? rsoList.OrderBy(r => r.RBMName ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList()
+                    : rsoList.OrderByDescending(r => r.RBMName ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
+                break;
+
+            case "ZSM":
+                rsoList = sortAscending
+                    ? rsoList.OrderBy(r => r.ZSMName ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList()
+                    : rsoList.OrderByDescending(r => r.ZSMName ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
+                break;
+
+            default:
+                rsoList = sortAscending
+                    ? rsoList.OrderBy(r => r.EmpCode ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList()
+                    : rsoList.OrderByDescending(r => r.EmpCode ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
+                break;
+        }
+    }
+
+    private void SortBy(string column)
+    {
+        if (string.IsNullOrEmpty(column)) return;
+
+        if (currentSortColumn == column)
+        {
+            // toggle direction
+            sortAscending = !sortAscending;
+        }
+        else
+        {
+            currentSortColumn = column;
+            sortAscending = true;
+        }
+
+        ApplySort();
+        StateHasChanged();
+    }
+
+    
+
+    private async Task EditRow(string? empCode)
+    {
+        if (string.IsNullOrEmpty(empCode)) return;
+
+        // find full SKFRso row to get current assigned CLGIDs
+        var row = await DBCntxClient.SKFRso.AsNoTracking().FirstOrDefaultAsync(s => s.EmpCode == empCode);
+        if (row == null)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Record not found.");
+            return;
+        }
+
+        // load employee name & doj
+        var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == empCode);
+
+        editModel = new EditModel
+        {
+            EmpCode = row.EmpCode,
+            EmpName = emp?.EmpName,
+            Doj = emp?.Doj,
+            HQLocation = row.HQLocation,
+            Zone = row.Zone,
+            State = row.State,
+            RBMClgId = row.RBMClgId,
+            ZSMClgId = row.ZSMClgId,
+            ClntClgId = row.ClntClgId
+        };
+
+        // Ensure dropdown lists are available (they are loaded in LoadLists but refresh to be safe)
+        rbmList = await DbCntx.clientLogin.AsNoTracking().Where(c => c.ClientDesign == "RBM").ToListAsync();
+        zsmList = await DbCntx.clientLogin.AsNoTracking().Where(c => c.ClientDesign == "ZSM").ToListAsync();
+        skfList = await DbCntx.clientLogin.AsNoTracking().Where(c => c.ClientDesign == "SKF").ToListAsync();
+
+        editing = true;
+        StateHasChanged();
+    }
+
+    private async Task OpenClientManager()
+    {
+        managingClients = true;
+        addingClient = false;
+        editing = false;
+        adding = false;
+
+        await LoadManagers();
+    }
+
+    private void BackToManagerList()
+    {
+        addingClient = false;
+
+        newClientName = "";
+        newMobileNo = "";
+        newEmailId = "";
+        newClientDesign = "";
+    }
+
+    private void BackToRsoManagement()
+    {
+        managingClients = false;
+        addingClient = false;
+
+        newClientName = "";
+        newMobileNo = "";
+        newEmailId = "";
+        newClientDesign = "";
+    }
+
+    private async Task LoadManagers()
+    {
+        managerList = await DbCntx.clientLogin
+            .AsNoTracking()
+            .Where(x =>
+                x.ClientDesign == "RBM" ||
+                x.ClientDesign == "ZSM")
+            .OrderBy(x => x.ClientDesign)
+            .ThenBy(x => x.ClientName)
+            .ToListAsync();
+    }
+
+    private void AddNewRso()
+    {
+        addRsoModel = new AddRsoModel();
+
+        adding = true;
+        editing = false;
+        managingClients = false;
+    }
+
+    private async Task SaveRecord()
+    {
+        if (adding)
+            await SaveNew();
+        else
+            await SaveEdit();
+    }
+
+
+
+    private async Task SaveNew()
+    {
+        if (!canManageRso)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Unauthorized.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(addRsoModel.EmpCode))
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "EmpCode required.");
+            return;
+        }
+
+        var employee = await DbCntx.Employees
+        .AsNoTracking()
+        .FirstOrDefaultAsync(x => x.EmpCode == addRsoModel.EmpCode);
+
+        if (employee == null)
+        {
+            await JSRuntime.InvokeVoidAsync(
+                "alert",
+                $"Employee Code {addRsoModel.EmpCode} does not exist."
+            );
+            return;
+        }
+
+
+        saving = true;
+
+        try
+        {
+            // Check if already exists
+            var exists = await DBCntxClient.SKFRso
+                .AnyAsync(x => x.EmpCode == editModel.EmpCode);
+
+            if (exists)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "EmpCode already exists.");
+                return;
+            }
+
+            await DBCntxClient.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO SKFRso
+            (
+                EmpCode,
+                HQLocation,
+                Zone,
+                State,
+                RBMClgId,
+                ZSMClgId,
+                ClntClgId,
+                UpdBy,
+                UpdDt
+            )
+            VALUES
+            (
+                {addRsoModel.EmpCode},
+                {addRsoModel.HQLocation},
+                {addRsoModel.Zone},
+                {addRsoModel.State},
+                {addRsoModel.RBMClgId},
+                {addRsoModel.ZSMClgId},
+                {addRsoModel.ClntClgId},
+                {currentUserName},
+                {DateTime.Now}
+            )
+        ");
+
+            await JSRuntime.InvokeVoidAsync("alert", "RSO added successfully.");
+
+            await LoadLists();
+
+            adding = false;
+            editModel = new EditModel();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", ex.Message);
+        }
+        finally
+        {
+            saving = false;
+            StateHasChanged();
+        }
+    }
+
+
+    private async Task SaveClient()
+    {
+        if (!canManageRso)
+            return;
+
+        await DbCntx.Database.ExecuteSqlInterpolatedAsync($@"
+        INSERT INTO ClientLogin
+        (
+            CLID,
+            ClientName,
+            ClientDesign,
+            MobileNo,
+            EmailId,
+            InsBy,
+            InsDt,
+            Enabled
+        )
+        VALUES
+        (
+            {21},
+            {newClientName},
+            {newClientDesign},
+            {newMobileNo},
+            {newEmailId},
+            {currentUserName},
+            {DateTime.Now},
+            {true}
+        )
+    ");
+
+        addingClient = false;
+
+        await LoadManagers();
+    }
+
+    private async Task DeleteManager(int clgid)
+    {
+        if (!canManageRso)
+            return;
+
+        var confirm = await JSRuntime.InvokeAsync<bool>(
+            "confirm",
+            "Delete this record?"
+        );
+
+        if (!confirm)
+            return;
+
+        await DbCntx.Database.ExecuteSqlInterpolatedAsync($@"
+        DELETE FROM ClientLogin
+        WHERE CLGID = {clgid}
+    ");
+
+        await LoadManagers();
+    }
+
+    private void ShowAddClientForm()
+    {
+        newClientName = "";
+        newMobileNo = "";
+        newEmailId = "";
+        newClientDesign = "";
+
+        addingClient = true;
+    }
+
+
+
+    private void CancelEdit()
+    {
+        editing = false;
+        adding = false;
+        editModel = new EditModel();
+    }
+
+    private async Task SaveEdit()
+    {
+        if (string.IsNullOrEmpty(editModel.EmpCode))
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "EmpCode missing.");
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            // Update SKFRso via raw SQL (SKFRso may be a view/table; keyless EF entity cannot be updated directly)
+            await DBCntxClient.Database.ExecuteSqlInterpolatedAsync($@"
+                UPDATE SKFRso
+                SET HQLocation = {editModel.HQLocation},
+                    Zone = {editModel.Zone},
+                    State = {editModel.State},
+                    RBMClgId = {editModel.RBMClgId},
+                    ZSMClgId = {editModel.ZSMClgId},
+                    ClntClgId = {editModel.ClntClgId}
+                WHERE EmpCode = {editModel.EmpCode}
+            ");
+
+            // Reload list
+            await LoadLists();
+
+            // Exit edit mode
+            editing = false;
+            editModel = new EditModel();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("SaveEdit error: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error saving: {ex.Message}");
+        }
+        finally
+        {
+            saving = false;
+            StateHasChanged();
+        }
+    }
+
+    // CSV export helpers
+    private static string CsvEscape(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        var v = value.Replace("\"", "\"\"");
+        if (v.Contains(",") || v.Contains('\n') || v.Contains('\r') || v.Contains("\""))
+            return $"\"{v}\"";
+        return v;
+    }
+
+    private async Task ExportCsv()
+    {
+        try
+        {
+            if (rsoList == null || !rsoList.Any())
+            {
+                await LoadLists();
+                if (rsoList == null || !rsoList.Any())
+                {
+                    await JSRuntime.InvokeVoidAsync("alert", "No rows to export.");
+                    return;
+                }
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine("EmpCode,EmpName,HQLocation,Zone,State,DOJ,RBM,ZSM,SKFHead");
+
+            foreach (var r in rsoList)
+            {
+                var fields = new[]
+                {
+                    CsvEscape(r.EmpCode),
+                    CsvEscape(r.EmpName),
+                    CsvEscape(r.HQLocation),
+                    CsvEscape(r.Zone),
+                    CsvEscape(r.State),
+                    r.Doj?.ToString("yyyy-MM-dd") ?? string.Empty,
+                    CsvEscape(r.RBMName),
+                    CsvEscape(r.ZSMName),
+                    CsvEscape(r.SKFHeadName)
+                };
+                sb.AppendLine(string.Join(",", fields));
+            }
+
+            // Prefix BOM for Excel-friendly UTF-8
+            var csvWithBom = "\uFEFF" + sb.ToString();
+            var bytes = Encoding.UTF8.GetBytes(csvWithBom);
+            var base64 = Convert.ToBase64String(bytes);
+            var dataUrl = $"data:text/csv;base64,{base64}";
+            var filename = $"RSOList_{DateTime.Now:yyyyMMdd_HHmm}.csv";
+
+            // Uses existing printSection.js function `downloadFileFromUrl`
+            await JSRuntime.InvokeVoidAsync("downloadFileFromUrl", dataUrl, filename);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("ExportCsv error: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Export failed: {ex.Message}");
+        }
+    }
+}

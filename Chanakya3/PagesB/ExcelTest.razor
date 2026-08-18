@@ -1,0 +1,37 @@
+﻿@page "/exceltest"
+@inject IWebHostEnvironment Env
+
+<button @onclick="CreateExcel">Create Excel</button>
+<p>@Status</p>
+
+@code {
+    private string Status = "";
+
+    private async Task CreateExcel()
+    {
+        try
+        {
+            // Ensure the directory exists
+            var wwwrootPath = Path.Combine(Env.WebRootPath, "Excels");
+            if (!Directory.Exists(wwwrootPath))
+                Directory.CreateDirectory(wwwrootPath);
+
+            var filePath = Path.Combine(wwwrootPath, "ac.xlsx");
+
+            using (var package = new OfficeOpenXml.ExcelPackage())
+            {
+                //package.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
+                var ws = package.Workbook.Worksheets.Add("Sheet1");
+                ws.Cells["A1"].Value = "abcdef";
+                
+                package.SaveAs(new FileInfo(filePath));
+            }
+
+            Status = $"Excel file created: Excels/ac.xlsx";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Error: {ex.Message}";
+        }
+    }
+}

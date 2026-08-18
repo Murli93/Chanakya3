@@ -1,0 +1,207 @@
+﻿@page "/assetpo"
+@using Chanakya3.Data
+@inject Chanakya3.Data.DbCntxAss DbAss
+@inject Chanakya3.Data.DbCntx Db
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@layout HomeLayout
+
+<h3>Asset Purchase Orders</h3>
+
+<div class="mb-3">
+    <button class="btn btn-success" @onclick="CreateNew">New Purchase Order</button>
+</div>
+<div class="row mb-3">
+    <div class="col-md-2">
+        <label>Date From</label>
+        <InputDate class="form-control" @bind-Value="dateFrom" />
+    </div>
+    <div class="col-md-2">
+        <label>Date To</label>
+        <InputDate class="form-control" @bind-Value="dateTo" max="@todayString" />
+    </div>
+    <div class="col-md-3">
+        <label>Search Vendor/Item</label>
+        <InputText class="form-control" @bind-Value="searchText" placeholder="Vendor or Item..." />
+    </div>
+    <div class="col-md-2 align-self-end">
+        <button class="btn btn-primary" @onclick="ApplyFilter">Apply Filter</button>
+    </div>
+</div>
+
+@if (poList == null)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!poList.Any())
+{
+    <p>No purchase orders found.</p>
+}
+else
+{
+    <table class="table table-striped table-bordered" style="font-size: 0.7rem">
+        <thead class="table-light">
+            <tr>
+                <th>PO No</th>
+                <th>Date</th>
+                <th>Vendor</th>
+                <th>Ship To</th>
+                <th>Created By</th>
+                <th>Approve By</th>
+                <th>Approve Date</th>
+                <th class="text-end">Grand Total</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in poList)
+            {
+                <tr>
+                    <td>@p.PONumber</td>
+                    <td>@p.PODate.ToString("dd-MM-yyyy")</td>
+                    <td>@p.Vendor?.VendorName</td>
+                    <td>@p.Shipment?.CompanyName - @p.Shipment?.Location</td>
+                    <td>@p.CreatedBy</td>
+                    <td>@p.ApprovedBy</td>
+                    <td>@p.ApprovedOn</td>
+                    <td class="text-end">@FormatMoney(p.GrandTotal)</td>
+                    <td>
+                        <button class="btn btn-sm btn-primary me-1"
+                                style="padding:2px 6px; font-size:0.65rem; line-height:1;" 
+                                @onclick="() => ViewPo(p.POId)">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        @if (p.ApprovedOn == null)
+                        {
+                            <button class="btn btn-sm btn-secondary me-1" 
+                             style="padding:2px 6px; font-size:0.65rem; line-height:1;"
+                             @onclick="() => EditPo(p.POId)"><i class="fas fa-edit"></i></button>
+                        }
+                        @if (p.ApprovedOn != null)
+                        {
+                            <button class="btn btn-sm btn-outline-info"
+                                    style="padding:2px 6px; font-size:0.65rem; line-height:1;"
+                                    @onclick="() => PrintPo(p.POId)">
+                                <i class="fas fa-print"></i>
+                            </button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<AssetPoMaster>? poList;
+    private DateTime dateFrom = DateTime.Today.AddDays(-15);
+    private DateTime dateTo = DateTime.Today;
+    private string todayString => DateTime.Today.ToString("yyyy-MM-dd");
+    private string searchText = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+       await ApplyFilter();
+    }
+
+    private async Task ApplyFilter()
+    {
+        // Ensure dateTo is not in the future
+        if (dateTo > DateTime.Today)
+            dateTo = DateTime.Today;
+
+        // Ensure dateFrom is not after dateTo
+        if (dateFrom > dateTo)
+            dateFrom = dateTo;
+
+        // 1. Get EmpCode from localStorage
+        var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        if (string.IsNullOrWhiteSpace(empCode))
+        {
+            NavigationManager.NavigateTo("/");
+            return;
+        }
+
+        // 2. Get Employee by EmpCode
+        var emp = await Db.Set<Employee>().FirstOrDefaultAsync(e => e.EmpCode == empCode);
+        if (emp == null)
+        {
+            NavigationManager.NavigateTo("/");
+            return;
+        }
+
+        // 3. Get Securities for EmpId and SecId=16
+        var secList = await Db.Securities
+            .Where(s => s.EmpId == emp.EmpId && (s.SecId == 16 || s.SecId == 40))
+            .ToListAsync();
+
+        if (secList == null || secList.Count == 0)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "You are not authorized");
+            NavigationManager.NavigateTo("Home");
+            return;
+        }
+
+        // 4. Collect allowed BrIds from Brids (comma delimited)
+        var allowedBrIds = secList
+            .Where(s => !string.IsNullOrWhiteSpace(s.Brids))
+            .SelectMany(s => s.Brids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(s => { int.TryParse(s, out var v); return v; })
+            .Where(v => v > 0)
+            .Distinct()
+            .ToList();
+
+        if (allowedBrIds.Count == 0)
+        {
+            poList = new List<AssetPoMaster>();
+            StateHasChanged();
+            return;
+        }
+
+        var search = (searchText ?? "").Trim().ToLower();
+
+        // Query with filters
+        var query = DbAss.AssetPoMaster
+            .Include(p => p.Vendor)
+            .Include(p => p.Shipment)
+            .Include(p => p.Items)
+            .Where(p => allowedBrIds.Contains(p.BrId)
+                && p.PODate.Date >= dateFrom.Date
+                && p.PODate.Date <= dateTo.Date);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query = query.Where(p =>
+                (p.Vendor != null && p.Vendor.VendorName.ToLower().Contains(search)) ||
+                (p.Items.Any(i => i.ItemDescription != null && i.ItemDescription.ToLower().Contains(search)))
+            );
+        }
+
+        poList = await query.OrderByDescending(p => p.POId).ToListAsync();
+        StateHasChanged();
+    }
+
+    private void CreateNew()
+    {
+        NavigationManager.NavigateTo("/assetpo-entry");
+    }
+
+    private void ViewPo(int id)
+    {
+        NavigationManager.NavigateTo($"/assetpo-entry?poId={id}&mode=view");
+    }
+
+    private void EditPo(int id)
+    {
+        NavigationManager.NavigateTo($"/assetpo-entry?poId={id}&mode=edit");
+    }
+
+    private async Task PrintPo(int id)
+    {
+        if (id <= 0) return;
+        var url = $"/api/files/DownloadPoPdf?poId={id}";
+        await JSRuntime.InvokeVoidAsync("open", url, "_blank");
+    }
+
+    private string FormatMoney(decimal value) => value.ToString("N2");
+}

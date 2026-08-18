@@ -1,0 +1,500 @@
+﻿@page "/assetmove"
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@layout HomeLayout
+
+@inject IJSRuntime JSRuntime
+
+@inject IDbContextFactory<Chanakya3.Data.DbCntxAss> DbCntxAssFactory
+@inject IDbContextFactory<Chanakya3.Data.DbCntx> DbCntxFactory
+@inject NavigationManager NavigationManager
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthenticationStateProvider
+
+
+@if (!showForm)
+{
+    <div class="mb-3">
+        <button class="btn btn-primary" @onclick="ShowNewEntry">
+            <i class="fas fa-plus"></i> Add New Entry
+        </button>
+    </div>
+    <hr />
+    <h4>Asset Movement List</h4>
+    @if (moveList?.Any() == true)
+    {
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>MID</th>
+                        <th>Asset Type</th>
+                        <th>Asset Category</th>
+                        <th>From Branch</th>
+                        <th>To Branch</th>
+                        <th>Narration</th> <!-- Add this -->
+                        <th>Inserted By</th>
+                        <th>Insertion Date</th>
+                        <th>Edit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in moveList)
+                    {
+                        <tr>
+                            <td>@m.MID</td>
+                            <td>
+                                @GetFullForm(
+                                !string.IsNullOrWhiteSpace(m.AssType)
+                                ? m.AssType
+                                : AssHeads.FirstOrDefault(h => h.HID == m.HID)?.AssTy
+                                        )
+                </td>
+                <td>
+                    @{
+                                    var cat = AssCats.FirstOrDefault(x => x.ACID == m.ACID);
+                                    string assetDisplay = string.Empty;
+                                    if (cat != null)
+                                    {
+                                        assetDisplay = cat.AssCatName;
+                                    }
+                                }
+                                @assetDisplay
+                </td>
+
+
+                <td>@Branches.FirstOrDefault(b => b.BrId == m.FBrId)?.BranchName</td>
+                <td>@Branches.FirstOrDefault(b => b.BrId == m.TBrId)?.BranchName</td>
+                <td>@m.Narration</td> <!-- Add this -->
+                <td>@m.InsBy</td>
+                <td>@m.InsDt.ToString("g")</td>
+                <td>
+                    <button class="btn btn-sm btn-warning" @onclick="async () => await EditEntry(m)">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                </td>
+            </tr>
+                        }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">No asset movements found.</div>
+    }
+}
+else
+{
+    <h3 class="mb-4">Asset Movement Entry</h3>
+    @if (editContext != null)
+    {
+        <EditForm EditContext="@editContext" OnValidSubmit="HandleValidSubmit">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="row mb-2">
+                <div class="col-md-4">
+                    <label>From Branch</label>
+                    <InputSelect class="form-control" @bind-Value="move.FBrId">
+                        <option value="">-- Select From Branch --</option>
+                        @* If AllowedBranches is empty (e.g. JS or security data not yet loaded),
+                           fall back to show all active branches so dropdown is not empty. *@
+                        @foreach (var br in (AllowedBranches?.Any() == true ? AllowedBranches : Branches))
+                        {
+                            <option value="@br.BrId">@br.BranchName (@br.BrId)</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-md-4">
+                    <label>Asset Type</label>
+                    <InputSelect class="form-control" @bind-Value="selectedAssTy">
+                        <option value="">-- Select Type --</option>
+                        @foreach (var t in assetTypes)
+                        {
+                            <option value="@t">@GetFullForm(t)</option>
+                        }
+                    </InputSelect>
+                </div>
+            </div>
+            <div class="row mb-2">
+                <div class="col-md-4">
+                    <label>Asset Category</label>
+                    <InputSelect class="form-control" @bind-Value="move.ACID">
+                        <option value="">-- Select Category --</option>
+                        @foreach (var asset in AssetDDLs)
+                        {
+                            <option value="@asset.ACID">@asset.DisplayName</option>
+                        }
+                    </InputSelect>
+                </div>
+
+                <div class="col-md-4">
+                    <label>To Branch</label>
+                    <InputSelect class="form-control" @bind-Value="move.TBrId">
+                        <option value="">-- Select To Branch --</option>
+                        @foreach (var br in Branches.Where(b => b.BrId != move.FBrId))
+                        {
+                            <option value="@br.BrId">@br.BranchName (@br.BrId)</option>
+                        }
+                    </InputSelect>
+                </div>
+            </div>
+            <div class="row mb-2">
+                <div class="col-md-8">
+                    <label>Narration (optional)</label>
+                    <InputText class="form-control" @bind-Value="move.Narration" maxlength="200" />
+                </div>
+            </div>
+            <button class="btn btn-primary mt-2" type="submit">Submit</button>
+            <button class="btn btn-secondary mt-2 ms-2" type="button" @onclick="CancelEntry">Cancel</button>
+        </EditForm>
+    }
+    else
+    {
+        <div>Loading...</div>
+    }
+    @if (success)
+    {
+        <div class="alert alert-success mt-3">Asset move saved successfully!</div>
+    }
+}
+
+@code {
+    private assMove move = new();
+    private EditContext editContext;
+    private List<assHead> AssHeads = new();
+    private List<assCat> AssCats = new();
+    private List<Branch> Branches = new();
+    private List<assMove> moveList = new();
+    private bool success = false;
+    private bool showForm = false;
+
+    // Only these 4 asset types
+    private List<string> assetTypes = new() { "IT", "FR", "SRC", "LC", "CON", "STA" };
+    private string empName = "";
+
+    private List<int> allowedBranchIds = new();
+    private List<Branch> AllowedBranches = new();
+
+    // Map short codes to human-friendly full form labels.
+    private readonly Dictionary<string, string> assetTypeFullForms = new()
+    {
+        ["IT"] = "Information Technology(IT)",
+        ["FR"] = "Furniture(FR)",
+        ["SRC"] = "Services(SRC)",
+        ["LC"] = "Licencse(LC)",
+        ["STA"] = "Stationery & Consumable (STA)",
+        ["HK"] = "House Keeping (HK)",
+        ["RM"] = "Repair & Maintenance (RM)"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Use short-lived contexts from the factory to avoid concurrent use of a single DbContext instance.
+        using (var ctxAss = DbCntxAssFactory.CreateDbContext())
+        {
+            AssHeads = await ctxAss.AssHead.ToListAsync();
+            AssCats = await ctxAss.AssCat.ToListAsync();
+            // Load move list as no-tracking to avoid context conflicts and to ensure Asstype is retrieved.
+            moveList = await ctxAss.AssMove.AsNoTracking().ToListAsync();
+        }
+
+        using (var ctx = DbCntxFactory.CreateDbContext())
+        {
+            Branches = (await ctx.branch.ToListAsync()).Where(b => !b.discon).ToList();
+        }
+
+        editContext = new EditContext(move);
+        // Do not call JSRuntime here — JS interop is unavailable during prerendering.
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        // JS interop is allowed here. Retrieve EmpName and EmpCode from localStorage.
+        try
+        {
+            empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName") ?? string.Empty;
+            var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+
+            if (!string.IsNullOrEmpty(empCode))
+            {
+                await LoadAllowedBranchesForEmpAsync(empCode);
+            }
+
+            // If a new entry is currently being shown, ensure move.InsBy is set.
+            if (showForm && !string.IsNullOrEmpty(empName))
+            {
+                move.InsBy = empName;
+            }
+
+            StateHasChanged();
+        }
+        catch
+        {
+            // If JS interop fails for some reason, ignore and allow page to continue
+            // (avoid throwing during rendering).
+        }
+    }
+
+    // Load allowed branches using server-side data only (empCode provided by client via JS).
+    private async Task LoadAllowedBranchesForEmpAsync(string empCode)
+    {
+        if (string.IsNullOrEmpty(empCode))
+            return;
+
+        using var ctx = DbCntxFactory.CreateDbContext();
+        var emp = await ctx.Employees.FirstOrDefaultAsync(e => e.EmpCode == empCode);
+        if (emp == null)
+            return;
+
+        // Corrected parentheses so both SecId checks are grouped.
+        var secs = await ctx.Securities.AsNoTracking()
+            .Where(s => s.EmpId == emp.EmpId && (s.SecId == 20 || s.SecId == 19))
+            .ToListAsync();
+
+        if (secs == null || !secs.Any())
+        {
+            // JS interop allowed here (OnAfterRender) so we can call alert if needed.
+            await JSRuntime.InvokeVoidAsync("alert", "You are not authorized");
+            NavigationManager.NavigateTo("Home");
+            return;
+        }
+
+        // Use safe parsing (Trim + TryParse) to avoid exceptions from malformed Brids.
+        allowedBranchIds = secs
+            .SelectMany(s => (s.Brids ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => id?.Trim())
+                .Where(sid => !string.IsNullOrEmpty(sid))
+                .Select(sid =>
+                {
+                    var ok = int.TryParse(sid, out var v);
+                    return new { ok, v };
+                })
+                .Where(p => p.ok)
+                .Select(p => p.v))
+            .Distinct()
+            .ToList();
+
+        // Populate AllowedBranches from Branches using the parsed ids.
+        AllowedBranches = Branches.Where(b => allowedBranchIds.Contains(b.BrId)).ToList();
+    }
+
+    public class AssetDDL
+    {
+        public int ACID { get; set; }
+        public string DisplayName { get; set; }
+    }
+    private List<AssetDDL> AssetDDLs = new();
+    private string? _selectedAssTy = null;
+    private string selectedAssTy
+    {
+        get => _selectedAssTy;
+        set
+        {
+            if (_selectedAssTy != value)
+            {
+                _selectedAssTy = value;
+                // Fire-and-forget the async update when property set programmatically.
+                _ = OnAssetTypeChanged(value);
+            }
+        }
+    }
+
+    // Event handler overload for the InputSelect change event (ChangeEventArgs).
+    private Task OnAssetTypeChanged(ChangeEventArgs e)
+        => OnAssetTypeChanged(e?.Value?.ToString());
+
+    // Core logic that loads categories for the selected asset type.
+    private async Task OnAssetTypeChanged(string AssTy)
+    {
+        move.AssType = AssTy;
+        _selectedAssTy = AssTy;
+
+        if (!string.IsNullOrEmpty(move.AssType))
+        {
+            using var ctxAss = DbCntxAssFactory.CreateDbContext();
+            AssetDDLs = await ctxAss.AssCat
+                .Where(c => c.AssTy == move.AssType)
+                .Select(c => new AssetDDL
+                {
+                    ACID = c.ACID,
+                    DisplayName = c.AssCatName
+                })
+                .ToListAsync();
+
+            StateHasChanged();
+        }
+        else
+        {
+            AssetDDLs = new List<AssetDDL>();
+        }
+    }
+
+    private void ShowNewEntry()
+    {
+        move = new();
+        _selectedAssTy = null;
+        editContext = new EditContext(move);
+        success = false;
+        showForm = true;
+        move.InsBy = empName; // Set EmpName for new entry
+        move.AssType = _selectedAssTy; // ensure property initialized (may be null)
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        move.InsBy = empName ?? "Unknown";
+        move.InsDt = DateTime.Now; 
+        // Ensure Asstype is stored on the movement record.
+        move.AssType = _selectedAssTy ?? move.AssType ?? string.Empty;
+
+        move.HID = 0;
+
+        using (var ctxAss = DbCntxAssFactory.CreateDbContext())
+        {
+            // Ensure AID exists for the selected category so DB insert doesn't fail.
+            move.AID = await EnsureAssetForCategory(move.ACID);
+
+            if (move.MID == 0)
+            {
+                // New entry - add (move now contains ACID and AID)
+                ctxAss.AssMove.Add(move);
+            }
+            else
+            {
+                // Edit existing - load fresh entity and update its fields
+                var existing = await ctxAss.AssMove.FindAsync(move.MID);
+                if (existing != null)
+                {
+                    existing.HID = move.HID;
+                    existing.ACID = move.ACID;
+                    existing.AID = await EnsureAssetForCategory(move.ACID);
+                    existing.FBrId = move.FBrId;
+                    existing.TBrId = move.TBrId;
+                    existing.Narration = move.Narration;
+                    existing.InsBy = move.InsBy;
+                    existing.InsDt = move.InsDt;
+                    // Persist the asset type code to the DB column
+                    existing.AssType = move.AssType;
+                }
+            }
+
+            await ctxAss.SaveChangesAsync();
+
+            // reload move list from fresh context (no tracking) so Asstype is available
+            moveList = await ctxAss.AssMove.AsNoTracking().ToListAsync();
+        }
+
+        success = true;
+        move = new();
+        editContext = new EditContext(move);
+        showForm = false; // Hide form and show list after submit
+    }
+
+    private void CancelEntry()
+    {
+        showForm = false;
+        success = false;
+    }
+
+    // Fetch a fresh entity from a fresh context so we don't reuse a context instance concurrently.
+    private async Task EditEntry(assMove movement)
+    {
+        using var ctxAss = DbCntxAssFactory.CreateDbContext();
+        var fresh = await ctxAss.AssMove.FindAsync(movement.MID);
+        if (fresh == null)
+            return;
+
+        // Create a detached copy for the UI to avoid context tracking conflicts
+        move = new assMove
+        {
+            MID = fresh.MID,
+            HID = fresh.HID,
+            ACID = fresh.ACID,
+            AID = fresh.AID,
+            FBrId = fresh.FBrId,
+            TBrId = fresh.TBrId,
+            Narration = fresh.Narration,
+            InsBy = fresh.InsBy,
+            InsDt = fresh.InsDt,
+            AssType = fresh.AssType
+        };
+
+        // Determine selected asset type (prefer stored AssType, otherwise fall back to HID lookup)
+        var selType = !string.IsNullOrWhiteSpace(fresh.AssType)
+            ? fresh.AssType
+            : AssHeads.FirstOrDefault(h => h.HID == move.HID)?.AssTy;
+
+        // Ensure category list is populated for the selected type before showing the form.
+        if (!string.IsNullOrEmpty(selType))
+        {
+            // Set the backing field and explicitly load categories for this type
+            _selectedAssTy = selType;
+            await OnAssetTypeChanged(selType);
+        }
+        else
+        {
+            _selectedAssTy = null;
+            AssetDDLs = new List<AssetDDL>();
+        }
+
+        // Hide any previous success message when editing
+        success = false;
+
+        // Recreate EditContext for the detached move instance and show form
+        editContext = new EditContext(move);
+        showForm = true;
+
+        StateHasChanged();
+    }
+
+    // Ensure there's an assMast record for ACID so FK AID can point to it.
+    private async Task<int> EnsureAssetForCategory(int acid)
+    {
+        using var ctxAss = DbCntxAssFactory.CreateDbContext();
+
+        // Try to find an existing assMast for this category
+        var existing = await ctxAss.AssMast.FirstOrDefaultAsync(a => a.ACID == acid);
+        if (existing != null)
+            return existing.AID;
+
+        // Get category name for a sensible AssetName fallback
+        var cat = AssCats.FirstOrDefault(c => c.ACID == acid)
+                  ?? await ctxAss.AssCat.FindAsync(acid);
+
+        var assetName = cat?.AssCatName ?? $"Category-{acid}";
+
+        // Create a minimal assMast record so FK constraint is satisfied.
+        var newAsset = new assMast
+        {
+            ACID = acid,
+            AssetName = assetName,
+            InsBy = move.InsBy ?? "system",
+            InsDt = DateTime.Now,
+            GST = 0
+        };
+
+        ctxAss.AssMast.Add(newAsset);
+        await ctxAss.SaveChangesAsync();
+
+        return newAsset.AID;
+    }
+
+    // Return a user-friendly label for the asset type code.
+    private string GetFullForm(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+            return code ?? string.Empty;
+
+        if (assetTypeFullForms.TryGetValue(code.Trim(), out var full))
+            return full;
+
+        // Fallback: return the code itself if no mapping exists.
+        return code;
+    }
+}
+

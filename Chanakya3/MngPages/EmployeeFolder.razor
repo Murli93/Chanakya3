@@ -1,0 +1,300 @@
+﻿@page "/EmployeeFolder"
+@layout HomeLayout
+@inject Chanakya3.Data.DbCntx DbCntx
+
+
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+	<div class="alert alert-danger" role="alert">
+		@errorMessage
+	</div>
+}
+@if (!ShowEditEmployee)
+{
+	<h4>Employee Folder</h4>
+	<div class="row mb-2">
+		<div class="col-md-2">
+			<label>State</label>
+			<InputSelect @bind-Value="SelectedState" @onchange="OnStateChanged">
+				<option value="">--Select State--</option>
+				@foreach (var state in StateList)
+				{
+					<option value="@state">@state</option>
+				}
+			</InputSelect>
+		</div>
+		<div class="col-md-2">
+			<label>Branch</label>
+			<InputSelect @bind-Value="SelectedBranchId" @onchange="OnBranchChanged" disabled="@string.IsNullOrEmpty(SelectedState)">
+				<option value="">--Select Branch--</option>
+				@foreach (var br in BranchList)
+				{
+					<option value="@br.BrId">@($"{br.BranchName} ({br.State})")</option>
+				}
+			</InputSelect>
+		</div>
+		<div class="col-md-2">
+			<label>Work</label>
+			<InputSelect @bind-Value="SelectedPrcId">
+				<option value="">--Select Work--</option>
+				@foreach (var prc in ClPrcList)
+				{
+					<option value="@prc.PrcId">@prc.WorkDescription</option>
+				}
+			</InputSelect>
+		</div>
+		<div class="col-md-2">
+			<label>Status</label>
+			<InputSelect @bind-Value="SelectedStatus">
+				<option value="Working">Working</option>
+				<option value="Nonworking">Nonworking</option>
+				<option value="All">All</option>
+			</InputSelect>
+		</div>
+		<div class="col-md-2">
+			<label>
+				<InputCheckbox @bind-Value="FilterByDOJ" /> Filter by DOJ
+			</label>
+			@if (FilterByDOJ)
+			{
+				<div>
+					<label>From</label>
+					<InputDate @bind-Value="DateFrom" max="@DateTime.Today" />
+					<label>To</label>
+					<InputDate @bind-Value="DateTo" max="@DateTime.Today" />
+				</div>
+			}
+		</div>
+		<div class="col-md-2">
+			<label>Search</label>
+			<InputText @bind-Value="SearchText" placeholder="EmpName/EmpCode/MobileNo" />
+		</div>
+		<div class="col-md-2 mt-2">
+			<button class="btn btn-primary" @onclick="ApplyFilter">Search</button>
+		</div>
+	</div>
+
+	@if (EmployeeList == null || EmployeeList.Count == 0)
+	{
+		<p>No employees found. Please adjust the filter and click Search.</p>
+	}
+	else
+	{
+
+		<table class="table table-bordered table-hover table-sm">
+			<thead>
+				<tr>
+					<th>EmpCode</th>
+					<th>EmpName</th>
+					<th>Branch</th>
+					<th>State</th>
+					<th>Design</th>
+					<th>Work</th>
+					<th>Manager</th>
+					<th>DOJ</th>
+					<th>Action</th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var emp in EmployeeList)
+				{
+					<tr>
+						<td>@emp.EmpCode</td>
+						<td>@emp.EmpName</td>
+						<td>@emp.BranchName</td>
+						<td>@emp.State</td>
+						<td>@emp.DesignName</td>
+						<td>@emp.WorkDescription</td>
+						<td>@emp.ManagerName</td>
+						<td>@emp.Doj?.ToString("dd/MM/yyyy")</td>
+						<td>
+							<button class="btn btn-link" title="View Detail" @onclick="() => ViewDetail(emp.EmpId)">
+								<i class="fa fa-eye"></i>
+							</button>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+}
+else
+{
+
+	<button class="btn btn-secondary mt-2" @onclick="BackToList">Back to List</button>
+	<EditEmployee EmpId="@SelectedEmpId" SeId="0" ParentWidth="@SideMenuWidth"/>
+}
+
+@code {
+	// Filter controls
+	private List<string> StateList = new();
+	private string SelectedState;
+	private List<Branch> BranchList = new();
+	private int? SelectedBranchId;
+	private List<ClPrc> ClPrcList = new();
+	private int? SelectedPrcId;
+	private string SelectedStatus = "Working";
+	private bool FilterByDOJ = false;
+	private DateTime? DateFrom;
+	private DateTime? DateTo;
+	private string SearchText;
+	private string errorMessage;
+	[CascadingParameter]
+	public int SideMenuWidth { get; set; }
+
+	// Data
+	private List<EmployeeViewModel> EmployeeList = new();
+	private bool ShowEditEmployee = false;
+	private int SelectedEmpId;
+
+
+	// Limit rows returned by the search
+	private const int MaxRows = 200;
+
+	protected override async Task OnInitializedAsync()
+	{
+		try
+		{
+			// Get unique states from Branch
+			StateList = await DbCntx.branch
+				.AsNoTracking()
+				.Select(b => b.State)
+				.Distinct()
+				.OrderBy(s => s)
+				.ToListAsync();
+
+			// Only columns needed for the dropdown
+			ClPrcList = await DbCntx.clPrc
+				.AsNoTracking()
+				.Select(p => new ClPrc { PrcId = p.PrcId, WorkDescription = p.WorkDescription })
+				.ToListAsync();
+
+			await LoadBranches();
+			// Do not auto-load employees; load only on Search click
+		}
+		catch (Exception ex)
+		{
+			errorMessage = $"Error: {ex.Message}";
+		}
+	}
+
+	private async Task LoadBranches()
+	{
+		if (!string.IsNullOrEmpty(SelectedState))
+			BranchList = await DbCntx.branch
+				.AsNoTracking()
+				.Where(b => b.State == SelectedState)
+				.Select(b => new Branch { BrId = b.BrId, BranchName = b.BranchName, State = b.State })
+				.ToListAsync();
+		else
+			BranchList = new List<Branch>();
+	}
+	private async Task ApplyFilter()
+	{
+		try
+		{
+			errorMessage = "";
+
+			var query = DbCntx.empFldr
+				.AsNoTracking()
+				.AsQueryable();
+
+			if (!string.IsNullOrEmpty(SelectedState))
+				query = query.Where(v => v.State == SelectedState);
+
+			if (SelectedBranchId.HasValue)
+				query = query.Where(v => v.BrId == SelectedBranchId.Value);
+
+			if (SelectedPrcId.HasValue)
+				query = query.Where(v => v.PrcId == SelectedPrcId.Value);
+
+			if (SelectedStatus == "Working")
+				query = query.Where(v => v.LvDt == null);
+			else if (SelectedStatus == "Nonworking")
+				query = query.Where(v => v.LvDt != null);
+
+			if (FilterByDOJ && DateFrom.HasValue && DateTo.HasValue)
+			{
+				var from = DateFrom.Value.Date;
+				var to = DateTo.Value.Date.AddDays(1).AddTicks(-1); // inclusive end-of-day
+				query = query.Where(v => v.Doj >= from && v.Doj <= to);
+			}
+
+			if (!string.IsNullOrWhiteSpace(SearchText))
+			{
+				// View does not contain MobileNo; search by EmpName or EmpCode
+				query = query.Where(v =>
+					(v.EmpName ?? "").Contains(SearchText) ||
+					(v.EmpCode ?? "").Contains(SearchText));
+			}
+
+			EmployeeList = await query
+				.OrderBy(v => v.EmpName)
+				.Select(v => new EmployeeViewModel
+				{
+					EmpId = v.EmpId,
+					EmpCode = v.EmpCode,
+					EmpName = v.EmpName,
+					BranchName = v.BranchName,
+					State = v.State,
+					DesignName = v.DesignName,
+					WorkDescription = v.WorkDescription,
+					ManagerName = v.ManagerName,
+					Doj = v.Doj,
+					LvDt = v.LvDt
+				})
+				.Take(MaxRows)
+				.ToListAsync();
+		}
+		catch (Exception ex)
+		{
+			errorMessage = $"Error applying filter: {ex.Message} \n {ex.StackTrace}";
+		}
+	}
+
+	private async Task OnStateChanged(ChangeEventArgs e)
+	{
+		SelectedState = e.Value?.ToString();
+		SelectedBranchId = null;
+		await LoadBranches();
+	}
+
+	private Task OnBranchChanged(ChangeEventArgs e)
+	{
+		if (int.TryParse(e.Value?.ToString(), out var brId))
+			SelectedBranchId = brId;
+		else
+			SelectedBranchId = null;
+
+		// No auto-loading. Results load only when clicking Search.
+		return Task.CompletedTask;
+	}
+
+	private void ViewDetail(int empId)
+	{
+		SelectedEmpId = empId;
+		ShowEditEmployee = true;
+	}
+
+	private async Task BackToList()
+	{
+		ShowEditEmployee = false;
+		await ApplyFilter();
+	}
+
+	// ViewModel for display
+	public class EmployeeViewModel
+	{
+		public int EmpId { get; set; }
+		public string EmpCode { get; set; }
+		public string EmpName { get; set; }
+		public string BranchName { get; set; }
+		public string State { get; set; }
+		public string DesignName { get; set; }
+		public string? WorkDescription { get; set; }
+		public string? ManagerName { get; set; }
+		public DateTime? Doj { get; set; }
+		public DateTime? LvDt { get; set; }
+	}
+}

@@ -1,0 +1,946 @@
+﻿@page "/newempinfo/" 
+@* @page "/newempinfo" *@
+@layout NoMenu
+
+@inject IConfiguration Configuration
+@inject Chanakya3.Data.DbCntx DbCntx;
+@inject NavigationManager NavigationManager
+
+@inject IJSRuntime JS
+
+
+<h3>New Employee Information</h3>
+
+@if (Employee != null)
+{
+	<p>@AutoSaveStatus</p>
+	<EditForm Model="@Employee" OnValidSubmit="SaveEmplV">
+		<div class="frm">
+			<DataAnnotationsValidator />
+			<ValidationSummary />
+
+			<!-- Mobile Number -->
+			<div class="frm-lbl">
+				<label>Mobile Number:</label>
+			</div>
+			<div class="frm-inpt">
+				<div class="static-field">@MobileNo</div>
+			</div>
+
+			<!-- Branch Name -->
+			<div class="frm-lbl">
+				<label>Branch Name:</label>
+			</div>
+			<div class="frm-inpt">
+				<div class="static-field">@BranchName</div>
+			</div>
+
+			<!-- Designation Name -->
+			<div class="frm-lbl">
+				<label>Designation:</label>
+			</div>
+			<div class="frm-inpt">
+				<div class="static-field">@DesignName</div>
+			</div>
+
+			<!-- Work Description -->
+			<div class="frm-lbl">
+				<label>Work Description:</label>
+			</div>
+			<div class="frm-inpt">
+				<div class="static-field">@WorkDescription</div>
+			</div>
+			<!--- #endregion ---->
+
+			<div class="frm-lbl">
+				<label>Employee Name:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="EmpName" @bind-Value="Employee.EmpName" @oninput="HandleUppercaseInput" />
+				<span class="text-danger">@EmpNameError</span>
+			</div>
+
+			<div class="frm-lbl">
+				<label>Father Name:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="FatherName" @bind-Value="Employee.FatherName" @oninput="HandleUppercaseInput" />
+				<span class="text-danger">@FatherNameError</span>
+			</div>
+
+			<div style="width: 100%">
+				<p style="font-weight:bold">Current Address</p>
+			</div>
+
+			<div class="frm-lbl">
+				<label>Address:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputTextArea class="wd90" id="Address" @bind-Value="Employee.Address" />
+				<span class="text-danger">@AddressError</span>
+			</div>
+
+			<div class="frm-lbl">
+				<label>Pincode:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="Pincode" @bind-Value="Employee.Pincode" @oninput="ValidatePincode" />
+				<span class="text-danger">@PincodeError</span>
+			</div>
+
+			<div class="frm-lbl">
+				<label class="lbl">State:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="State" @bind-Value="Employee.State" readonly />
+			</div>
+
+			<div class="frm-lbl">
+				<label>City:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="City" @bind-Value="Employee.City" readonly />
+			</div>
+
+			<div class="frm-inpt">
+				<InputCheckbox id="SameAsCurrent" @bind-Value="IsSameAsCurrent" />
+				<label for="SameAsCurrent">Same as Current Address</label>
+			</div>
+
+			<div style="width: 100%">
+				<p style="font-weight:bold">Permanent Address</p>
+			</div>
+
+			<div class="frm-lbl">
+				<label>Permanent Add.:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputTextArea class="wd90" id="PerAddr" @bind-Value="Employee.PerAddr" />
+				<span class="text-danger">@PerAddrError</span>
+			</div>
+
+			<div class="frm-lbl">
+				<label>Permanent Pincode:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="Perpin" @bind-Value="Employee.Perpin" @oninput="ValidatePerPincode" />
+				<span class="text-danger">@PerPincodeError</span>
+			</div>
+
+			<div class="frm-lbl">
+				<label class="lbl">Permanent State:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="PerState" @bind-Value="Employee.PerState" readonly />
+			</div>
+
+			<div class="frm-lbl">
+
+				<label>Permanent City:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="PerCity" @bind-Value="Employee.PerCity" readonly />
+			</div>
+
+			<div class="frm-lbl">
+				<label>Adhar Number:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" id="AdharNo" @bind-Value="Employee.AdharNo" />
+				<span class="text-danger">@AdharNoError</span>
+			</div>
+
+			<div class="frm-lbl">
+				<label>Gender:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputRadioGroup @bind-Value="Employee.Gender">
+					<InputRadio Value="@Male" /> Male
+					<InputRadio Value="@Female" /> Female
+				</InputRadioGroup>
+
+			</div>
+
+			<div class="frm-lbl">
+
+				<label>Date of Birth:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputDate class="wd90" id="Dob" @bind-Value="Employee.Dob" />
+				<span class="text-danger">@DobError</span>
+			</div>
+
+
+			<div style="width: 100%">
+				<p style="font-weight:bold">Education Records</p>
+			</div>
+			<table class="table">
+				<thead>
+					<tr>
+						<th>Exam</th>
+						<th>School/College</th>
+						<th>University/Board</th>
+						<th>Passing Year</th>
+						<th>Percentage</th>
+						<th>Action</th>
+					</tr>
+				</thead>
+				<tbody>
+					@foreach (var record in AchedemicRecords)
+					{
+						<tr>
+							<td><InputText @bind-Value="record.Exam" placeholder="Exam" /></td>
+							<td><InputText @bind-Value="record.SchoolCollage" placeholder="School/Collage" /></td>
+							<td><InputText @bind-Value="record.UniversityBoard" placeholder="University/Board" /></td>
+							<td><InputNumber @bind-Value="record.PassingYear" placeholder="Passing Year" /></td>
+							<td><InputNumber @bind-Value="record.Percentage" placeholder="Percentage" /></td>
+							<td><button @onclick="() => RemoveAchedemicRecord(record)">Remove</button></td>
+						</tr>
+					}
+				</tbody>
+			</table>
+
+			<div style="width: 100%">
+				<button @onclick="AddAchedemicRecord">Add Row</button>
+			</div>
+
+			<div style="width: 100%">
+				<p style="font-weight:bold">Family Details</p>
+			</div>
+
+			<table class="table">
+				<thead>
+					<tr>
+						<th>Name</th>
+						<th>Relation</th>
+						<th>Age</th>
+						<th>Occupation</th>
+						<th>Income (pm)</th>
+						<th>Action</th>
+					</tr>
+				</thead>
+				<tbody>
+					@foreach (var record in FamilyRecords)
+					{
+						<tr>
+							<td><InputText @bind-Value="record.Name" placeholder="Name" /></td>
+							<td><InputText @bind-Value="record.Relation" placeholder="Relation" /></td>
+							<td><InputText @bind-Value="record.Age" placeholder="Age" /></td>
+							<td><InputText @bind-Value="record.Occupation" placeholder="Occupation" /></td>
+							<td><InputNumber @bind-Value="record.Income" placeholder="Income (pm)" /></td>
+							<td>
+								<button @onclick="() => RemoveFamilyRecord(record)">Remove</button>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			<div style="width: 100%">
+				<button @onclick="AddFamilyRecord">Add Row</button>
+			</div>
+
+			<div style="width: 100%">
+				<p style="font-weight:bold">References</p>
+			</div>
+
+			<table class="table">
+				<thead>
+					<tr>
+						<th>Name</th>
+						<th>Relation</th>
+						<th>Address</th>
+						<th>Phone No</th>
+						<th>Occupation</th>
+						<th>Action</th>
+					</tr>
+				</thead>
+				<tbody>
+					@foreach (var record in ReferenceRecords)
+					{
+						<tr>
+							<td><InputText @bind-Value="record.Name" placeholder="Name" /></td>
+							<td><InputText @bind-Value="record.Relation" placeholder="Relation" /></td>
+							<td><InputText @bind-Value="record.Address" placeholder="Address" /></td>
+							<td><InputText @bind-Value="record.PhoneNo" placeholder="Phone No" /></td>
+							<td><InputText @bind-Value="record.Occupation" placeholder="Occupation" /></td>
+							<td>
+								<button @onclick="() => RemoveReferenceRecord(record)">Remove</button>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			<div style="width: 100%">
+				<button @onclick="AddReferenceRecord">Add Row</button>
+			</div>
+
+			<div style="width: 100%">
+				<p style="font-weight:bold">Work Experience</p>
+			</div>
+
+			<table class="table">
+				<thead>
+					<tr>
+						<th>Company</th>
+						<th>Designation</th>
+						<th>From (DOJ)</th>
+						<th>To (DOL)</th>
+						<th>Salary</th>
+						<th>Reason for Leaving</th>
+						<th>Action</th>
+					</tr>
+				</thead>
+				<tbody>
+					@foreach (var record in ExperienceRecords)
+					{
+						<tr>
+							<td><InputText @bind-Value="record.Company" placeholder="Company" /></td>
+							<td><InputText @bind-Value="record.Designation" placeholder="Designation" /></td>
+							<td>
+								<InputDate @bind-Value="record.FromDOJ"
+										   Min="@DateTime.Today.AddYears(-40)"
+										   Max="@DateTime.Today" placeholder="Date of Joining" />
+							</td>
+							<td>
+								<InputDate @bind-Value="record.DOL"
+										   Min="@DateTime.Today.AddYears(-40)"
+										   Max="@DateTime.Today" placeholder="Date of Leaving" />
+							</td>
+							<td><InputNumber @bind-Value="record.Salary" /></td>
+							<td><InputText @bind-Value="record.ReasonForLeaving" placeholder="Salary pm" /></td>
+							<td>
+								<button @onclick="() => RemoveExperienceRecord(record)">Remove</button>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			<div style="width: 100%">
+				<button @onclick="AddExperienceRecord">Add Row</button>
+			</div>
+
+			<h3>Document Upload</h3>
+			<table class="table">
+				<thead>
+					<tr>
+						<th>Document Type</th>
+						<th>File</th>
+						<th>File Link</th>
+						<th>Audited</th>
+						<th>Action</th>
+					</tr>
+				</thead>
+				<tbody>
+					@foreach (var doc in Documents)
+					{
+						<tr>
+							<td>
+								<select @bind="doc.FileType" class="form-control">
+									<option value="Photo">Photo</option>
+									<option value="Aadhar">Aadhar Card</option>
+									<option value="DL">Driving Licence</option>
+									<option value="POI">Proof of Identity</option>
+									<option value="POA">Proof of Address</option>
+									<option value="Bank">Bank Account</option>
+									<option value="Resume">Resume</option>
+									<option value="10th">10th Marksheet</option>
+									<option value="12th">12th Marksheet</option>
+									<option value="Garduate">Graduation</option>
+									<option value="PostGarduate">Post Graduation</option>
+									<option value="Diploma">Diploma</option>
+									<option value="OthAchedemic">Other Achedemic</option>
+								</select>
+							</td>
+							<td>
+								<InputFile OnChange="@(e => UploadDocument(e, doc))" MaxAllowedSize="20971520" />
+							</td>
+							<td>
+								@if (!string.IsNullOrEmpty(doc.FilePath))
+								{
+									<button type="button" @onclick="() => OpenDocument(doc.FilePath)">Open</button>
+								}
+								else
+								{
+									<span>No file</span>
+								}
+							</td>
+
+							<td>@doc.Audited</td>
+							<td>
+								<button @onclick="() => RemoveDocument(doc)">Remove</button>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			<button @onclick="AddDocument">Add Row</button>
+
+			<div style="width: 100%">
+				<button type="submit">Save</button>
+				<span>@SaveStatus</span>
+			</div>
+		</div>
+	</EditForm>
+
+}
+else
+{
+	<p>No employee record found for the given mobile number.</p>
+}
+
+@code {
+	[Parameter]
+	//[SupplyParameterFromQuery]
+	[SupplyParameterFromQuery(Name = "encMobileNo")]
+	public string encMobileNo { get; set; }
+
+	public string MobileNo { get; set; }
+	public Emp_SelfEntry Employee { get; set; }
+	private string Male = "M";
+	private string Female = "F";
+
+	// Validation Error Messages
+	private string EmpNameError = string.Empty;
+	private string FatherNameError = string.Empty;
+	private string AddressError = string.Empty;
+	private string PincodeError = string.Empty;
+	private string AdharNoError = string.Empty;
+	private string DobError = string.Empty;
+	private string PerAddrError = string.Empty;
+	private string PerPincodeError = string.Empty;
+
+	private string SaveStatus = "...";
+	private string AutoSaveStatus = "";
+	private string BranchName;
+	private string DesignName;
+	private string WorkDescription;
+	private Boolean IsSameAsCurrent = false;
+	private System.Timers.Timer stm;
+
+	protected override void OnInitialized()
+	{
+		// Start the timer for auto-save
+		stm = new System.Timers.Timer(30000); // 30 seconds
+		stm.Elapsed += AutoSaveData;
+		stm.AutoReset = true;
+		stm.Enabled = true;
+	}
+
+	protected override void OnParametersSet()
+	{
+		// Decrypt the encrypted mobile number
+		MobileNo = encMobileNo; // Utilities.EncDcry(encMobileNo, true);
+
+		// Fetch the employee record based on the decrypted mobile number
+		Employee = DbCntx.emp_SelfEntry
+			.Include(e => e.Branch) // Include Branch for BranchName
+			.Include(e => e.Design) // Include Design for DesignName
+			.Include(e => e.ClPrc)  // Include ClPrc for WorkDescription
+			.FirstOrDefault(e => e.Mobileno == MobileNo);
+
+		AchedemicRecords = new List<Achedemic>();
+
+		if (Employee != null)
+		{
+			// Fetch linked fields
+			BranchName = Employee.Branch?.BranchName ?? string.Empty;
+			DesignName = Employee.Design?.DesignName ?? string.Empty;
+			WorkDescription = Employee.ClPrc?.WorkDescription ?? string.Empty;
+
+			if (!string.IsNullOrEmpty(Employee.Achedemic))
+			{
+				AchedemicRecords = JsonSerializer.Deserialize<List<Achedemic>>(Employee.Achedemic);
+			}
+
+			if (Employee.Address == Employee.PerAddr && Employee.Pincode == Employee.Perpin)
+			{
+				IsSameAsCurrent = true;
+			}
+			if (!string.IsNullOrEmpty(Employee.Family))
+			{
+				FamilyRecords = JsonSerializer.Deserialize<List<Family>>(Employee.Family);
+			}
+			else
+			{
+				FamilyRecords = new List<Family>();
+			}
+
+			if (!string.IsNullOrEmpty(Employee.Reference))
+			{
+				ReferenceRecords = JsonSerializer.Deserialize<List<Reference>>(Employee.Reference);
+			}
+			else
+			{
+				ReferenceRecords = new List<Reference>();
+			}
+			if (!string.IsNullOrEmpty(Employee.Experience))
+			{
+				ExperienceRecords = JsonSerializer.Deserialize<List<Experience>>(Employee.Experience);
+			}
+			else
+			{
+				ExperienceRecords = new List<Experience>();
+			}
+			if (!string.IsNullOrEmpty(Employee.Documents))
+			{
+				Documents = JsonSerializer.Deserialize<List<Document>>(Employee.Documents);
+			}
+			else
+			{
+				Documents = new List<Document>();
+			}
+		}
+	}
+	public void Dispose()
+	{
+		// Stop and dispose of the timer when the component is disposed
+		if (stm != null)
+		{
+			stm.Stop();
+			stm.Dispose();
+			stm = null;
+		}
+	}
+
+	private async void AutoSaveData(object sender, System.Timers.ElapsedEventArgs e)
+	{
+		await SaveEmpl(false);
+		await InvokeAsync(() =>
+			{
+				AutoSaveStatus = $"Auto Saved {DateTime.Now.ToString("HH:mm:ss")}";
+				StateHasChanged();
+			});
+
+	}
+	private async Task SaveEmplV()
+	{
+		stm?.Stop(); // Stop auto-save timer before starting save
+		try
+		{
+			await SaveEmpl(true);
+		}
+		finally
+		{
+			stm?.Start(); // Restart auto-save timer after save is complete
+		}
+	}
+
+	private async Task SaveEmpl(bool Validate = true)
+	{
+		try
+		{
+
+			if (Employee == null)
+			{
+				return;
+			}
+			if (IsSameAsCurrent)
+			{
+				// Copy current address fields to permanent address fields
+				Employee.PerAddr = Employee.Address;
+				Employee.Perpin = Employee.Pincode;
+				Employee.PerState = Employee.State;
+				Employee.PerCity = Employee.City;
+			}
+			if (ValidateEmployee() || Validate == false)
+			{
+				Employee.Achedemic = JsonSerializer.Serialize(AchedemicRecords);
+				Employee.Family = JsonSerializer.Serialize(FamilyRecords);
+				Employee.Reference = JsonSerializer.Serialize(ReferenceRecords);
+				Employee.Experience = JsonSerializer.Serialize(ExperienceRecords);
+				Employee.Documents = JsonSerializer.Serialize(Documents);
+
+				if (Validate)
+				{
+					// var filePaths = Documents.Select(d => d.FilePath).ToList();
+					// var httpClient = new HttpClient();
+					// var combineRequest = new
+					// {
+					// 	Files = filePaths,
+					// 	MobileNo = MobileNo
+					// };
+					// var CombUrl = $"{NavigationManager.BaseUri}api/files/combine";
+
+					// var response = await httpClient.PostAsJsonAsync(CombUrl, combineRequest);
+					// if (response.IsSuccessStatusCode)
+					// {
+					// 	var result = await response.Content.ReadFromJsonAsync<CombineResult>();
+					// 	Employee.Documents = result.FilePath;
+					// 	SaveStatus = $"Employee details saved successfully! Attachments: {result.FilePath}";
+					// }
+					// else
+					// {
+					// 	SaveStatus = $"Error combining files. {response.Content.ToString()} \r\n {CombUrl}";
+					// 	return;
+					// }
+
+					Employee.valid = Validate;
+					DbCntx.emp_SelfEntry.Update(Employee);
+					await DbCntx.SaveChangesAsync();
+					SaveStatus = "Validated and Saved Success";
+					AutoSaveStatus = "Validated and Saved Success";
+				}
+				else
+				{
+					AutoSaveStatus = "Auto Saved...";
+				}
+			}
+			else
+			{
+				SaveStatus = "Validation failed. Employee details were not saved.";
+			}
+		}
+		catch (Exception ex)
+		{
+			SaveStatus = $"Error: {ex.Message}";
+		}
+	}
+	public class CombineResult
+	{
+		public string FilePath { get; set; }
+	}
+	private List<Achedemic> AchedemicRecords { get; set; } = new List<Achedemic>();
+
+	private void AddAchedemicRecord()
+	{
+		AchedemicRecords.Add(new Achedemic());
+	}
+
+	private void RemoveAchedemicRecord(Achedemic record)
+	{
+		AchedemicRecords.Remove(record);
+	}
+
+	private List<Family> FamilyRecords { get; set; } = new List<Family>();
+
+	private void AddFamilyRecord()
+	{
+		FamilyRecords.Add(new Family());
+	}
+
+	private void RemoveFamilyRecord(Family record)
+	{
+		FamilyRecords.Remove(record);
+	}
+
+	// List to hold reference records
+	private List<Reference> ReferenceRecords { get; set; } = new List<Reference>();
+
+	private void AddReferenceRecord()
+	{
+		ReferenceRecords.Add(new Reference());
+	}
+
+	private void RemoveReferenceRecord(Reference record)
+	{
+		ReferenceRecords.Remove(record);
+	}
+
+	// List to hold experience records
+	private List<Experience> ExperienceRecords { get; set; } = new List<Experience>();
+
+	private void AddExperienceRecord()
+	{
+		ExperienceRecords.Add(new Experience());
+	}
+
+	private void RemoveExperienceRecord(Experience record)
+	{
+		ExperienceRecords.Remove(record);
+	}
+
+	private List<Document> Documents { get; set; } = new List<Document>();
+
+	private void AddDocument()
+	{
+		Documents.Add(new Document());
+	}
+
+	private void RemoveDocument(Document doc)
+	{
+		Documents.Remove(doc);
+	}
+	private async Task UploadDocument(InputFileChangeEventArgs e, Document doc)
+	{
+		try
+		{
+			// Validate file type
+			var file = e.File;
+			var allowedExtensions = new[] { ".docx", ".pdf", ".jpg", ".png" };
+
+			if (!allowedExtensions.Contains(Path.GetExtension(file.Name).ToLower()))
+			{
+				throw new Exception("Invalid file type. Only DOCX, PDF, JPG, and PNG are allowed.");
+			}
+			string baseUNC = Configuration["BaseUNC"] ?? "";
+			// Set the development path for wwwroot
+			string UNC = Path.Combine(baseUNC, DateTime.Now.ToString("yyyyMM"));
+
+			if (!Directory.Exists(UNC))
+			{
+				Directory.CreateDirectory(UNC); // Create directory if it doesn't exist
+			}
+
+			// Create a unique filename to avoid conflicts
+			string fileName = Guid.NewGuid() + Path.GetExtension(file.Name);
+			string filePath = Path.Combine(UNC, fileName);
+
+			using (var stream = new FileStream(filePath, FileMode.Create))
+			{
+				await file.OpenReadStream(20971520).CopyToAsync(stream); 
+			}
+
+
+			doc.FilePath = filePath;
+			SaveStatus = $"Document Uploaded: {doc.FilePath} ; UNC: {UNC}";
+		}
+		catch (Exception ex)
+		{
+			SaveStatus = $"Error uploading file: {ex.Message}";
+		}
+	}
+
+	private async Task SaveDocuments()
+	{
+		try
+		{
+			// Serialize documents list to JSON and save to Employee model
+			Employee.Documents = JsonSerializer.Serialize(Documents);
+
+			// Save changes to the database
+			DbCntx.emp_SelfEntry.Update(Employee);
+			await DbCntx.SaveChangesAsync();
+
+			Console.WriteLine("Documents saved successfully!");
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Error saving documents: {ex.Message}");
+		}
+	}
+
+
+	private void HandleUppercaseInput(ChangeEventArgs e)
+	{
+		if (!string.IsNullOrEmpty(Employee.EmpName))
+		{
+			Employee.EmpName = Employee.EmpName.ToUpper();
+		}
+		if (!string.IsNullOrEmpty(Employee.FatherName))
+		{
+			Employee.FatherName = Employee.FatherName.ToUpper();
+		}
+	}
+
+
+	private bool ValidateEmployee()
+	{
+
+		if (!string.IsNullOrEmpty(Employee.EmpName))
+		{
+			Employee.EmpName = Employee.EmpName.ToUpper();
+		}
+		if (!string.IsNullOrEmpty(Employee.FatherName))
+		{
+			Employee.FatherName = Employee.FatherName.ToUpper();
+		}
+		if (!string.IsNullOrEmpty(Employee.Address))
+		{
+			Employee.Address = Employee.Address.ToUpper();
+		}
+		if (!string.IsNullOrEmpty(Employee.PerAddr))
+		{
+			Employee.PerAddr = Employee.PerAddr.ToUpper();
+		}
+
+		bool isValid = true;
+
+		// Validate Employee Name
+		EmpNameError = string.Empty;
+		if (string.IsNullOrEmpty(Employee.EmpName))
+		{
+			EmpNameError = "Employee Name is Mandatory";
+			isValid = false;
+		}
+		if (!Employee.EmpName.All(c => char.IsLetter(c) || char.IsWhiteSpace(c)))
+		{
+
+			EmpNameError = "Employee Name must be alphabetic";
+			isValid = false;
+		}
+		else if (Employee.EmpName.Length < 6)
+		{
+			EmpNameError = "Lenght of Employee Name must be atleast 6 character";
+			isValid = false;
+		}
+
+		// Validate Father Name
+		FatherNameError = string.Empty;
+		if (!string.IsNullOrEmpty(Employee.FatherName))
+		{
+			if (!Employee.FatherName.All(c => char.IsLetter(c) || char.IsWhiteSpace(c)))
+			{
+
+				FatherNameError = "Father Name must be alphabetic";
+				isValid = false;
+			}
+			else if (Employee.FatherName.Length < 6)
+			{
+				FatherNameError = "Lenght of Father Name must be atleast 6 character";
+				isValid = false;
+			}
+		}
+
+		// Validate Address
+		if (!string.IsNullOrEmpty(Employee.Address) && Employee.Address.Length < 6)
+		{
+			AddressError = "Address must be at least 6 characters.";
+			isValid = false;
+		}
+		else
+		{
+			AddressError = string.Empty;
+		}
+
+		// Validate Permanent Address
+		if (!string.IsNullOrEmpty(Employee.PerAddr) && Employee.PerAddr.Length < 6)
+		{
+			PerAddrError = "Permanent Address must be at least 6 characters.";
+			isValid = false;
+		}
+		else
+		{
+			PerAddrError = string.Empty;
+		}
+
+		// Validate Pincode
+		if (string.IsNullOrEmpty(Employee.Pincode) || Employee.Pincode.Length != 6 || !long.TryParse(Employee.Pincode, out _))
+		{
+			PincodeError = "Pincode must be a 6-digit numeric value.";
+			isValid = false;
+		}
+		else
+		{
+			PincodeError = string.Empty;
+		}
+
+		// Validate Pincode
+		if (string.IsNullOrEmpty(Employee.Perpin) || Employee.Perpin.Length != 6 || !long.TryParse(Employee.Perpin, out _))
+		{
+			PerPincodeError = "Perment Pincode must be a 6-digit numeric value.";
+			isValid = false;
+		}
+		else
+		{
+			PerPincodeError = string.Empty;
+		}
+
+		// Validate Adhar Number
+		if (string.IsNullOrEmpty(Employee.AdharNo) || Employee.AdharNo.Length != 12 || !long.TryParse(Employee.AdharNo, out _))
+		{
+			AdharNoError = "Adhar Number must be a 12-digit numeric value.";
+			isValid = false;
+		}
+		else
+		{
+			AdharNoError = string.Empty;
+		}
+
+		// Validate Date of Birth (Age between 18 and 80 years)
+		var dob = Employee.Dob.Value;
+		int age = DateTime.Now.Year - dob.Year;
+		if (Employee.Dob > DateTime.Now.AddYears(-age)) age--;
+		if (age < 18 || age > 80)
+		{
+			DobError = "Age must be between 18 and 80 years.";
+			isValid = false;
+		}
+		else
+		{
+			DobError = string.Empty;
+		}
+
+		return isValid;
+	}
+
+	private void ValidatePincode(ChangeEventArgs e)
+	{
+		string enteredPincode = e.Value?.ToString() ?? "";
+
+		if (!string.IsNullOrEmpty(enteredPincode) && enteredPincode.Length == 6 && long.TryParse(enteredPincode, out _))
+		{
+			var cityInfo = DbCntx.cityMast.FirstOrDefault(c => c.Pincode == enteredPincode);
+
+			if (cityInfo != null)
+			{
+				Employee.State = cityInfo.State;
+				Employee.City = cityInfo.CityName;
+			}
+			else
+			{
+				Employee.State = string.Empty;
+				Employee.City = string.Empty;
+			}
+		}
+		else
+		{
+			Employee.State = string.Empty;
+			Employee.City = string.Empty;
+		}
+	}
+	private void ValidatePerPincode(ChangeEventArgs e)
+	{
+		string enteredPincode = e.Value?.ToString() ?? "";
+
+		if (!string.IsNullOrEmpty(enteredPincode) && enteredPincode.Length == 6 && long.TryParse(enteredPincode, out _))
+		{
+			var cityInfo = DbCntx.cityMast.FirstOrDefault(c => c.Pincode == enteredPincode);
+
+			if (cityInfo != null)
+			{
+				Employee.PerState = cityInfo.State;
+				Employee.PerCity = cityInfo.CityName;
+			}
+			else
+			{
+				Employee.PerState = string.Empty;
+				Employee.PerCity = string.Empty;
+			}
+		}
+		else
+		{
+			Employee.PerState = string.Empty;
+			Employee.PerCity = string.Empty;
+		}
+	}
+	private async Task OpenDocument(string filePath)
+	{
+		var encodedPath = Uri.EscapeDataString(filePath);
+		var url = $"{NavigationManager.BaseUri}api/files/GetImgUrl?path={encodedPath}";
+
+		using var httpClient = new HttpClient();
+		var response = await httpClient.GetAsync(url);
+
+		if (!response.IsSuccessStatusCode)
+		{
+			await JS.InvokeVoidAsync("alert", "Failed to fetch file.");
+			return;
+		}
+
+		var result = await response.Content.ReadFromJsonAsync<GetImgUrlResult>();
+		if (result?.url == null)
+		{
+			await JS.InvokeVoidAsync("alert", "File URL not returned.");
+			return;
+		}
+
+		// Open in new tab
+		var fileUrl = NavigationManager.BaseUri.TrimEnd('/') + result.url;
+		await JS.InvokeVoidAsync("open", fileUrl, "_blank");
+	}
+
+	private class GetImgUrlResult
+	{
+		public string url { get; set; }
+	}
+}

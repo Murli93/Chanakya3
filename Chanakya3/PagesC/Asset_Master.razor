@@ -1,0 +1,592 @@
+﻿@page "/assetmaster"
+@using Chanakya3.Data
+@layout HomeLayout
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using Blazorise.RichTextEdit
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DbCntxB DbCntxB
+@inject Chanakya3.Data.DbCntxAss DbCntxAss
+
+<style>
+    .asset-master-container {
+        padding: 20px;
+    }
+
+    .asset-master-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        gap: 20px;
+    }
+
+    .asset-master-header h3 {
+        margin: 0;
+        color: #333;
+        font-weight: 700;
+        font-size: 1.5rem;
+    }
+
+    .header-title {
+        flex: 1;
+    }
+
+    .header-button {
+        flex-shrink: 0;
+    }
+
+    .asset-master-header .btn {
+        font-weight: 600;
+        padding: 8px 20px;
+        border-radius: 6px;
+        transition: all 0.3s ease;
+    }
+
+    .asset-master-header .btn-success {
+        background: #28a745;
+        border: none;
+        color: white;
+    }
+
+    .asset-master-header .btn-success:hover {
+        background: #218838;
+        transform: translateY(-2px);
+    }
+
+    .list-form-wrapper {
+        display: flex;
+        gap: 30px;
+    }
+
+    .list-section {
+        flex: 0 0 auto;
+        width: 500px;
+    }
+
+    .form-section {
+        flex: 1;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        padding: 25px;
+    }
+
+    .form-section h3 {
+        color: #333;
+        font-weight: 700;
+        font-size: 1.3rem;
+        margin-bottom: 20px;
+        border-bottom: 2px solid #007bff;
+        padding-bottom: 10px;
+    }
+
+    .form-section .form-group {
+        margin-bottom: 15px;
+    }
+
+    .form-section label {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 6px;
+        display: block;
+        font-size: 0.95rem;
+    }
+
+    .form-section .form-control,
+    .form-section select {
+        border-radius: 4px;
+        border: 1px solid #ddd;
+        padding: 8px 12px;
+        font-size: 0.9rem;
+        transition: all 0.2s ease;
+    }
+
+    .form-section .form-control:focus,
+    .form-section select:focus {
+        border-color: #007bff;
+        box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+    }
+
+    .form-section .form-control:disabled {
+        background-color: #f8f9fa;
+        color: #666;
+    }
+
+    .form-buttons {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+        padding-top: 15px;
+        border-top: 1px solid #e9ecef;
+    }
+
+    .form-buttons .btn {
+        padding: 8px 20px;
+        font-weight: 600;
+        border-radius: 4px;
+        border: none;
+        transition: all 0.2s ease;
+        font-size: 0.9rem;
+    }
+
+    .form-buttons .btn-primary {
+        background: #007bff;
+        color: white;
+    }
+
+    .form-buttons .btn-primary:hover {
+        background: #0056b3;
+        transform: translateY(-1px);
+    }
+
+    .form-buttons .btn-secondary {
+        background: #6c757d;
+        color: white;
+    }
+
+    .form-buttons .btn-secondary:hover {
+        background: #5a6268;
+        transform: translateY(-1px);
+    }
+
+    .validation-summary {
+        background-color: #f8d7da;
+        border: 1px solid #f5c6cb;
+        border-radius: 4px;
+        padding: 12px;
+        margin-bottom: 15px;
+        color: #721c24;
+        font-size: 0.9rem;
+    }
+
+    .no-data {
+        text-align: center;
+        padding: 40px 20px;
+        color: #999;
+        font-size: 0.95rem;
+    }
+
+    .table-container {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        overflow: hidden;
+    }
+
+    .asset-table {
+        margin-bottom: 0;
+        width: 100%;
+        font-size: 0.7rem;
+    }
+
+    .asset-table thead {
+        background: #f8f9fa;
+        border-bottom: 2px solid #dee2e6;
+    }
+
+    .asset-table thead th {
+        padding: 12px 15px;
+        border: none;
+        text-align: left;
+        vertical-align: middle;
+        font-weight: 600;
+        color: #333;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .asset-table tbody tr {
+        border-bottom: 1px solid #dee2e6;
+        transition: background-color 0.2s ease;
+    }
+
+    .asset-table tbody tr:hover {
+        background-color: #f8f9fa;
+    }
+
+    .asset-table tbody td {
+        padding: 12px 15px;
+        vertical-align: middle;
+        color: #555;
+    }
+
+    .asset-table tbody td:nth-child(1) {
+        font-weight: 600;
+        color: #007bff;
+    }
+
+    .action-buttons {
+        display: flex;
+        gap: 6px;
+    }
+
+    .action-buttons .btn {
+        padding: 3px 8px;
+        font-size: 0.65rem;
+        line-height: 1;
+        border-radius: 4px;
+        border: none;
+        transition: all 0.2s ease;
+    }
+
+    .action-buttons .btn-sm {
+        padding: 4px 10px;
+        font-size: 0.7rem;
+    }
+
+    .action-buttons .btn-warning {
+        background: #ffc107;
+        color: #333;
+    }
+
+    .action-buttons .btn-warning:hover {
+        background: #e0a800;
+        transform: translateY(-1px);
+    }
+
+    .action-buttons i {
+        margin-right: 3px;
+    }
+</style>
+
+<div class="asset-master-container">
+    @if (!showForm)
+    {
+        <div class="asset-master-header">
+            <div class="header-title">
+                <h3>Asset Category Master</h3>
+            </div>
+            <div class="header-button">
+                <button class="btn btn-success" @onclick="ShowAddForm">
+                    <i class="fas fa-plus"></i> Add New Asset
+                </button>
+            </div>
+        </div>
+
+        @if (assetCategoryList == null)
+        {
+            <p><em>Loading...</em></p>
+        }
+        else if (!assetCategoryList.Any())
+        {
+            <div class="no-data">
+                <p>No asset categories added yet.</p>
+            </div>
+        }
+        else
+        {
+            <div class="list-section">
+                <div class="table-container">
+                    <table class="asset-table table table-striped">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Asset Type</th>
+                                <th>Asset Category</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in assetCategoryList)
+                            {
+                                <tr>
+                                    <td>@GetFullForm(item.AssTy)</td>
+                                    <td>@item.AssCatName</td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <button class="btn btn-sm btn-warning" @onclick="() => EditAsset(item)">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="list-form-wrapper">
+            <div class="list-section">
+                @if (assetCategoryList != null && assetCategoryList.Any())
+                {
+                    <div class="table-container">
+                        <table class="asset-table table table-striped">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Asset Type</th>
+                                    <th>Asset Category</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in assetCategoryList)
+                                {
+                                    <tr>
+                                        <td>@GetFullForm(item.AssTy)</td>
+                                        <td>@item.AssCatName</td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn btn-sm btn-warning" @onclick="() => EditAsset(item)">
+                                                    <i class="fas fa-edit"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <div class="form-section">
+                <h3>@(isEditMode ? "✏️ Edit Asset Category" : "➕ Add New Asset Category")</h3>
+                
+                <EditForm Model="@assetCategory" OnValidSubmit="SaveAsset">
+                    <DataAnnotationsValidator />
+                    
+                    <ValidationSummary />
+
+                    <!-- Row 1: Asset Type & Category -->
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <div class="form-group">
+                                <label for="assetType">Asset Type</label>
+                                <InputSelect id="assetType" class="form-control" @bind-Value="assetCategory.AssTy">
+                                    <option value="">-- Select Type --</option>
+                                    @foreach (var type in assetTypes)
+                                    {
+                                        <option value="@type">@GetFullForm(type)</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <div class="form-group">
+                                <label for="assetCategory">Asset Category</label>
+                                <InputText id="assetCategory" class="form-control" @bind-Value="assetCategory.AssCatName" placeholder="Enter category name" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Row 2: Inserted By, Inserted Date -->
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <div class="form-group">
+                                <label for="insertedBy">Inserted By</label>
+                                <InputText id="insertedBy" class="form-control" @bind-Value="assetCategory.InsBy" disabled />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-12">
+                            <div class="form-group">
+                                <label for="insertedDate">Inserted Date</label>
+                                <InputDate id="insertedDate" class="form-control" @bind-Value="assetCategory.InsDt" disabled />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Buttons -->
+                    <div class="form-buttons">
+                        <button class="btn btn-primary" type="submit">
+                            <i class="fas fa-check me-1"></i> Save
+                        </button>
+                        <button class="btn btn-secondary" type="button" @onclick="CancelForm">
+                            <i class="fas fa-times me-1"></i> Cancel
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private assCat assetCategory = new();
+    private List<string> assetTypes = new();
+    private string selectedAssetType;
+
+    // Map short codes to human-friendly full form labels.
+    private readonly Dictionary<string, string> assetTypeFullForms = new()
+    {
+        ["IT"] = "Information Technology (IT)",
+        ["FR"] = "Furniture (FR)",
+        ["SRC"] = "Services (SRC)",
+        ["LC"] = "License (LC)",
+        ["STA"] = "Stationery & Consumable (STA)",
+        ["HK"] =  "House Keeping (HK)",
+        ["RM"] = "Repair & Maintenance (RM)"
+    };
+
+    private List<assCat> assetCategoryList = new();
+    private bool isEditMode = false;
+    private bool showForm = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        assetCategoryList = await DbCntxAss.AssCat
+            .OrderByDescending(a => a.ACID)
+            .ToListAsync();
+
+        assetTypes = assetCategoryList
+            .Where(a => a != null && !string.IsNullOrWhiteSpace(a.AssTy))
+            .Select(a => a.AssTy.Trim())
+            .Distinct()
+            .ToList();
+
+        assetCategory.InsDt = DateTime.Now;
+        assetCategory.InsBy = empName;
+    }
+
+    private string empCode = "";
+    private string empName = "";
+    private bool _checkedAuth = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_checkedAuth)
+        {
+            _checkedAuth = true;
+            empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+            
+            if (string.IsNullOrEmpty(empCode) || string.IsNullOrEmpty(empName))
+            {
+                NavigationManager.NavigateTo("/login");
+            }
+
+            try
+            {
+                var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == empCode);
+                if (emp == null)
+                {
+                    NavigationManager.NavigateTo("/login");
+                    return;
+                }
+
+                var allowedSecIds = new[] { 37, 38, 16, 40 };
+                var secs = await DbCntx.Securities.AsNoTracking()
+                    .Where(s => s.EmpId == emp.EmpId && allowedSecIds.Contains(s.SecId))
+                    .ToListAsync();
+
+                if (secs == null || !secs.Any())
+                {
+                    await JSRuntime.InvokeVoidAsync("alert", "You do not have permissions");
+                    NavigationManager.NavigateTo("Home");
+                    return;
+                }
+            }
+            catch
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "You do not have permissions");
+                NavigationManager.NavigateTo("Home");
+                return;
+            }
+
+            assetCategory.InsBy = empName;
+            assetCategory.InsDt = DateTime.Now;
+
+            StateHasChanged();
+        }
+    }
+
+    private void ShowAddForm()
+    {
+        isEditMode = false;
+        assetCategory = new assCat
+        {
+            InsDt = DateTime.Now,
+            InsBy = empName
+        };
+        selectedAssetType = string.Empty;
+        showForm = true;
+    }
+
+    private async Task EditAsset(assCat item)
+    {
+        isEditMode = true;
+        assetCategory = new assCat
+        {
+            ACID = item.ACID,
+            AssTy = item.AssTy,
+            AssCatName = item.AssCatName,
+            InsBy = item.InsBy,
+            InsDt = item.InsDt
+        };
+
+        selectedAssetType = item.AssTy;
+        showForm = true;
+    }
+
+    private async Task SaveAsset()
+    {
+        assetCategory.InsDt = DateTime.Now;
+
+        if (isEditMode)
+        {
+            var existing = await DbCntxAss.AssCat.FindAsync(assetCategory.ACID);
+            if (existing != null)
+            {
+                existing.AssTy = assetCategory.AssTy;
+                existing.AssCatName = assetCategory.AssCatName;
+                existing.InsBy = assetCategory.InsBy;
+                existing.InsDt = assetCategory.InsDt;
+                DbCntxAss.AssCat.Update(existing);
+            }
+        }
+        else
+        {
+            DbCntxAss.AssCat.Add(assetCategory);
+        }
+
+        await DbCntxAss.SaveChangesAsync();
+
+        assetCategoryList = await DbCntxAss.AssCat
+            .OrderByDescending(a => a.ACID)
+            .ToListAsync();
+
+        assetCategory = new assCat
+        {
+            InsDt = DateTime.Now,
+            InsBy = empName
+        };
+        selectedAssetType = string.Empty;
+        isEditMode = false;
+        showForm = false;
+    }
+
+    private void CancelForm()
+    {
+        assetCategory = new assCat
+        {
+            InsDt = DateTime.Now,
+            InsBy = empName
+        };
+        selectedAssetType = string.Empty;
+        isEditMode = false;
+        showForm = false;
+    }
+
+    private string GetFullForm(string code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+            return code ?? string.Empty;
+
+        if (assetTypeFullForms.TryGetValue(code.Trim(), out var full))
+            return full;
+
+        return code;
+    }
+}

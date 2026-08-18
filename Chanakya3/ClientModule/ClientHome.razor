@@ -1,0 +1,199 @@
+﻿@page "/clienthome"
+@layout ClientLayout
+@using Microsoft.EntityFrameworkCore
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject Chanakya3.Data.DbCntx Db
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+
+
+<div class="container-fluid pt-1 px-3 pb-4">
+    @* --- Dashboard Header --- *@
+    @* <div class="d-flex justify-content-between align-items-center mb-1">
+        <h2 class="fw-bold text-secondary mb-0" style="font-size: 1.5rem;">@pageTitle</h2>
+        <div class="text-muted small">
+            <i class="bi bi-calendar3"></i> @DateTime.Now.ToString("dd MMM yyyy")
+        </div>
+    </div> *@
+
+    @* --- Attendance Summary Card --- *@
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-2">
+            <h5 class="card-title mb-0 fw-semibold text-primary">
+                <i class="bi bi-people-fill me-2"></i>Attendance Summary
+            </h5>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+                <table class="table table-hover align-middle mb-0">
+                    <!-- table-light ki jagah table-dark ki hai -->
+                    <thead class="table-dark shadow-sm" style="position: sticky; top: 0; z-index: 1;">
+                        <tr>
+                            <th class="ps-4 fw-bold">Date</th>
+                            <th class="fw-bold">Emp On Role</th>
+                            <th class="fw-bold">Pr HQ</th>
+                            <th class="fw-bold">Pr Non-HQ</th>
+                            <th class="fw-bold">HD HQ</th>
+                            <th class="fw-bold">HD Non-HQ</th>
+                            <th class="fw-bold">Absent</th>
+                            <th class="fw-bold">Leave</th>
+                            <th class="fw-bold">Weekoff</th>
+                            <th class="pe-4 text-center fw-bold">HO</th>
+                            <th class="pe-4 text-center fw-bold">CO</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (attendanceSummaryRows is not null)
+                        {
+                            @foreach (var row in attendanceSummaryRows)
+                            {
+                                <tr>
+                                    <td class="ps-4 fw-medium">@row.Dt.ToString("dd-MMM-yyyy")</td>
+                                    <td><span class="badge bg-info text-dark">@row.EmpOnRole</span></td>
+                                    <td class="text-success fw-bold">@row.PresentHq</td>
+                                    <td class="text-success">@row.PresentNonHq</td>
+                                    <td class="text-warning">@row.HalfdayHq</td>
+                                    <td class="text-warning">@row.HalfdayNonHq</td>
+                                    <td class="text-danger">@row.Absent</td>
+                                    <td class="text-warning">@row.Leave</td>
+                                    <td>@row.WeekOff</td>
+                                    <td class="pe-4 text-center">@row.Ho</td>
+                                    <td class="pe-4 text-center">@row.Co</td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <!-- Colspan ko 11 kar diya gaya hai kyuki total 11 columns hain -->
+                                <td colspan="11" class="text-center py-5">
+                                    <div class="spinner-border text-primary" role="status"></div>
+                                    <p class="mt-2 mb-0 text-muted">Loading Data...</p>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+  
+
+    /* Card Styling - Glassy but with solid base for data clarity */
+    .card {
+        background: #808080 !important; /* Solid color base taaki text saaf dikhe */
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 12px !important;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.4) !important;
+    }
+
+    /* Table Header - Golden & Professional [cite: 5, 8] */
+    .table thead tr th {
+        background-color: #2d3a4f !important;
+        color: #fbbf24 !important; /* Premium Gold */
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+        letter-spacing: 0.5px;
+        padding: 15px !important;
+        border-bottom: 2px solid #fbbf24 !important;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+    }
+
+    /* Table Data - White & High Contrast */
+    .table tbody td {
+        color: #f1f5f9 !important; /* High contrast white text */
+        padding: 12px 15px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+        background: #808080 !important; /* Solid background for each cell */
+    }
+
+    /* Row Hover - Subtle Highlight */
+    .table-hover tbody tr:hover td {
+        background-color: #2d3a4f !important;
+        color: #ffffff !important;
+    }
+
+    /* Specific Column Fix (Date Column)  */
+    .table tbody td:first-child {
+        font-weight: 600;
+        color: #fbbf24 !important; /* Date ko alag se highlight kiya */
+    }
+
+    /* Numbers visibility (Badges) [cite: 5] */
+    .badge.bg-info {
+        background-color: #0ea5e9 !important;
+        color: #ffffff !important;
+        font-weight: 600;
+        padding: 5px 10px;
+    }
+</style>
+
+@code {
+    private string pageTitle = "";
+    private string clid;
+    private string ClientName = "";
+    private string ClientDesign = "";
+    private string CLGID = "";
+    private Chanakya3.Data.Client? client;
+    private bool debugHighlightedOnly = true;
+
+    private List<Chanakya3.Data.AttendanceSummaryRow>? attendanceSummaryRows;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // #if DEBUG
+            //     var dbClient = await Db.clientLogin.FirstOrDefaultAsync(c => c.CLGID == 1);
+            //     var expires = DateTimeOffset.UtcNow.AddDays(7);
+            //     var expiresIso = expires.UtcDateTime.ToString("o");
+
+            //     await JS.InvokeVoidAsync("blazorSetCookie", "CLGID", dbClient.CLGID.ToString(), expiresIso);
+            //     await JS.InvokeVoidAsync("blazorSetCookie", "CLID", dbClient.CLID.ToString(), expiresIso);
+            //     await JS.InvokeVoidAsync("blazorSetCookie", "ClientName", dbClient.ClientName, expiresIso);
+            //     await JS.InvokeVoidAsync("blazorSetCookie", "ClientDesign", dbClient.ClientDesign ?? "", expiresIso);
+
+            // #endif
+
+            clid = await JS.InvokeAsync<string>("blazorGetCookie", "CLID");
+            ClientName = await JS.InvokeAsync<string>("blazorGetCookie", "ClientName");
+            ClientDesign = await JS.InvokeAsync<string>("blazorGetCookie", "ClientDesign");
+            CLGID = await JS.InvokeAsync<string>("blazorGetCookie", "CLGID");
+
+            if (string.IsNullOrWhiteSpace(clid) || string.IsNullOrWhiteSpace(ClientName))
+            {
+                Navigation.NavigateTo("/clientlogin", true);
+                return;
+            }
+
+            client = await Db.Client.FirstOrDefaultAsync(c => c.CLID == int.Parse(clid));
+            if (client == null)
+            {
+                Navigation.NavigateTo("/clientlogin", true);
+                return;
+            }
+
+            pageTitle = $"DashBoard {client.ClientName}";
+
+            // Get emp codes that belong to the logged-in client (only those employees under this client)
+            var empCodesForClg = await DBCntxClient.SKFemps
+                .AsNoTracking()
+                .Where(s => s.ClgId == int.Parse(CLGID) && s.EmpCode != null)
+                .Select(s => s.EmpCode!)
+                .Distinct()
+                .ToListAsync();
+
+            if (empCodesForClg.Any())
+            {
+                attendanceSummaryRows = await Db.GetAttendanceSummaryRowsAsync(int.Parse(clid), int.Parse(CLGID));
+            }
+
+            StateHasChanged();
+        }
+    }
+}

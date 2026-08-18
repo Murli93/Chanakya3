@@ -1,0 +1,130 @@
+﻿@page "/OpsApplist"
+@inject Chanakya3.Data.DbCntx DbContext
+@using Microsoft.EntityFrameworkCore;
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+<h3>Job Application List</h3>
+
+@if (jobApplications == null)
+{
+    <p>Loading...</p>
+}
+else if (!jobApplications.Any())
+{
+    <p>No job applications found.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Select</th>
+                <th>Name</th>
+                <th>Mobile No</th>
+                <th>Email</th>
+                <th>Education</th>
+                <th>Proficiencies</th>
+                <th>Profile Description</th>
+                <th>Resume</th>
+                <th>HrIntrvr</th>
+                <th>HrIntrvrDt</th>
+                <th>IntrvrLocation</th>
+                <th>HrRemark</th>
+                <th>OpsIntrvr</th>
+                <th>OpsIntrvrdt</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var app in jobApplications)
+            {
+                <tr>
+                    <td>
+                        <input type="checkbox" @bind="app.Selected" />
+                    </td>
+                    <td>@app.Name</td>
+                    <td>@app.MobileNo</td>
+                    <td>@app.EMail</td>
+                    <td>@app.Education</td>
+                    <td>@string.Join(", ", app.Proficiencies)</td>
+                    <td>@app.ProfileDescription</td>
+                    <td>
+                        <a href="@app.ResumeFilePath" target="_blank">Open Resume</a>
+                    </td>
+                    <td>@app.Intrvr</td>
+                    <td>@app.IntrvrDt</td>
+                    <td>@app.IntrvrLocation</td>
+                    <td>@app.HrRemark</td>
+                    <td>@app.OpsIntrvr</td>
+                    <td>@app.OpsIntrvrDt</td>
+
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<JobApplicationViewModel> jobApplications;
+
+    private bool _checkedAuth = false;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_checkedAuth)
+        {
+            _checkedAuth = true;
+            var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                NavigationManager.NavigateTo("/login", forceLoad: true);
+                return;
+            }
+        }
+
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        jobApplications = await DbContext.JobApp
+            .Join(DbContext.Interview, 
+                  job => job.JobId, 
+                  interview => interview.JobId, 
+                  (job, interview) => new { job, interview })
+            .Join(DbContext.clPrc, 
+                  combined => combined.job.PrcId, 
+                  clprc => clprc.PrcId, 
+                  (combined, clprc) => new JobApplicationViewModel
+                  {
+                      Name = combined.job.Name,
+                      MobileNo = combined.job.MobileNo,
+                      EMail = combined.job.EMail,
+                      Education = combined.job.Education,
+                      Proficiencies = combined.job.Proficiencies,
+                      ProfileDescription = combined.job.ProfileDescription,
+                      ResumeFilePath = combined.job.ResumeFilePath,
+                      Intrvr = combined.job.Intrvr,
+                    IntrvrDt = combined.job.IntrvDt,
+                    IntrvrLocation = combined.job.IntrvLocation,
+                    HrRemark = combined.job.HrRemark,
+                    OpsIntrvr=combined.interview.Intrvr,
+                    OpsIntrvrDt=combined.interview.IntrvDt
+                  })
+            .ToListAsync();
+    }
+
+    public class JobApplicationViewModel
+    {
+        public string Name { get; set; }
+        public string MobileNo { get; set; }
+        public string EMail { get; set; }
+        public string Education { get; set; }
+        public List<string> Proficiencies { get; set; }
+        public string ProfileDescription { get; set; }
+        public string ResumeFilePath { get; set; }
+        public string? Intrvr { get; set; }
+        public DateTime? IntrvrDt { get; set; }
+        public string? IntrvrLocation { get; set; }
+        public string? HrRemark { get; set; }
+        public string OpsIntrvr{ get; set; }
+        public DateTime? OpsIntrvrDt{ get; set; }
+        public bool Selected { get; set; }
+    }
+}

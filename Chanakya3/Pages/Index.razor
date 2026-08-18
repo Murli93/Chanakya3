@@ -1,0 +1,86 @@
+﻿@page "/"
+@using System.Collections.Generic
+@using Microsoft.EntityFrameworkCore
+@layout MainLayout
+@using Chanakya3.Data
+@inject Chanakya3.Data.DbCntxB db
+@inject NavigationManager NavigationManager
+
+
+
+<PageTitle>Chanakya 3.0</PageTitle>
+@* check3 *@
+
+
+<div class="content">
+    <img src="Images/MainPgBack1.png" alt="Office Image" />
+    <div class="description">
+        <p>
+            Our company is engaged in the business of providing Business Process Outsourcing (BPO) services specializing
+            in support solutions. We provide a wide range of support services including customer care, tele-sales,
+            document digitization, payroll management, and more. With over 18 years of experience, we serve industries
+            like Telecom, BFSI, E-Retail, and many more.
+        </p>
+    </div>
+</div>
+<div>
+    <a href="/newempinfo/9893125837">Edit Employee Info</a>
+    <a href="/OpsAppList">OpsAppList</a>
+    <a class="btn-link" href="/logout">Logout</a>
+</div>
+
+
+<h2>Job Openings</h2>
+
+<div class="frm">
+    @if (JobList == null)
+    {
+        <p><em>Loading......</em></p>
+    }
+    else if (!JobList.Any())
+    {
+        <p>No Job Posting Available</p>
+    }
+    else
+    {
+        @foreach (var job in JobList)
+        {
+            <div class="divbox2 frm-30" style="cursor:pointer"
+                 @onclick="@(() => NavigationManager.NavigateTo($"/applyjob/{job.JPID}/{Uri.EscapeDataString(job.JobTitle)}"))">
+                <div class="frm-90">
+                    <div class="frm-100">
+                        <h5 class="card-title">@job.JobTitle</h5>
+                    </div>
+                    <div class="frm-100">
+                        <strong>Description:</strong>
+                        <span>@((MarkupString)job.JobDescription)</span>
+                    </div>
+                    <div class="frm-100">
+                        <strong>Location: @job.Location</strong>
+                    </div>
+                    @if (!string.IsNullOrEmpty(job.Salary))
+                    {
+                        <div class="frm-100">
+                            <strong>Package: @job.Salary</strong>
+                        </div>
+                    }
+                    <div class="frm-100">
+                        <strong>Last Date To Apply: @(job.ActiveTill?.ToString("dd MMM yy"))</strong>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+
+@code {
+    private List<JobPosting>? JobList;
+
+    protected override async Task OnInitializedAsync()
+    {
+        JobList = await db.jobPosting
+            .Where(j => j.ActiveTill >= DateTime.Today)
+            .ToListAsync();
+    }
+}

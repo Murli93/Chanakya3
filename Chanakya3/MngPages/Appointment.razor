@@ -1,0 +1,340 @@
+﻿@page "/Appointment"
+@layout HomeLayout
+@inject IJSRuntime JSRuntime
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbContext
+@using Microsoft.EntityFrameworkCore
+@using Chanakya3.Data
+<h3>Appointment Candidates</h3>
+@if (isLoading)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
+else if (appointedCandidates == null || !appointedCandidates.Any())
+{
+    <p>No appointed candidates found.</p>
+}
+@if (selectedCandidate == null && appointedCandidates !=null)
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Select</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Mobile No</th>
+                <th>Branch</th>
+                <th>Designation</th>
+                <th>CTC</th>
+                <!-- Add more columns as needed -->
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var candidate in appointedCandidates)
+            {
+                <tr>
+                    <td>
+                        <input type="checkbox"
+                               checked="@candidate.Selected"
+                               @onchange="(e) => OnSelectCandidate(candidate, e.Value)" />
+                    </td>
+                    <td>@candidate.Name</td>
+                    <td>@candidate.EMail</td>
+                    <td>@candidate.MobileNo</td>
+                    <td>@candidate.IntrvLocation</td>
+                    <td>@candidate.DesignName</td>
+                    <td>@candidate.CTC</td>
+
+                </tr>
+            }
+        </tbody>
+    </table>
+    @* <button class="btn btn-primary" @onclick="SendNotifications">Send Email & SMS</button> *@
+}
+else
+{
+    @if (selectedCandidate != null)
+    {
+        <div class="candidate-list">
+            <EditForm Model="selectedCandidate" >
+                <div id="assignedCandidate" class="candidate-card">
+                    <div class="row g-3 fnt-75">
+                        <div class="col-md-3 divbox">Name:<b>@selectedCandidate.Name</b></div>
+                        <div class="col-md-3 divbox">Mobile No:<b> @selectedCandidate.MobileNo</b></div>
+                        <div class="col-md-3 divbox">Email:<b> @selectedCandidate.EMail</b></div>
+                        <div class="col-md-3 divbox">Process:<b>@selectedCandidate.Process</b></div>
+                        <div class="col-md-3 divbox">Location:<b>@selectedCandidate.IntrvLocation</b></div>
+                        <div class="col-md-3 ">
+                                <b>ReportTo</b>
+                            <select id="reportTo" @bind="reportto" class="form-select">
+                                    <option value="">Select Interviewer</option>
+                                    @foreach (var interviewer in interviewers)
+                                    {
+                                    <option value="@interviewer.EmpName">@interviewer.EmpName</option>
+                                    }
+                                </select>
+                            </div>
+                        <div class="col-md-3">
+                            <b>ReportLocation</b>
+                            <input type="text" class="form-control" @bind-value="reportlocation" />
+
+                            </div>
+                        <div class="col-md-2">
+                            <b>ReportDate</b>
+                            <InputDate id="datetime" @bind-Value="selectedDate" TValue="DateTime" Min="@DateTime.Now" Max="@DateTime.Now.AddDays(30)" class="form-control" />
+                        </div>
+                        <div class="col-md-2">
+                            <b>ReportTime</b>
+                            <select id="time" @bind="selectedTime" class="form-select">
+                                <option value="">Select Time</option>
+                                @foreach (var time in interviewTimes)
+                                {
+                                    <option value="@time.ToString("hh:mm tt")">@time.ToString("hh:mm tt")</option>
+                                }
+                            </select>
+                        </div>
+
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm mt-2" @onclick="OnSubmitAppointment">SEND SMS/EMAIL</button>
+                    <button type="button" class="btn btn-secondary btn-sm mt-2" @onclick="BackToList">Back to List</button>
+                </div>
+            </EditForm>
+        </div>
+    }
+}
+
+@code {
+    private bool _checkedAuth = false;
+    private List<JobApplication> appointedCandidates;
+    private JobApplication? selectedCandidate = null;
+    private bool isLoading = true;
+    private List<Intrvr> interviewers;
+    private string errorMessage;
+    private string? empCode = string.Empty;
+    private string reportto;
+    private DateTime selectedDate= DateTime.Now;
+    private string selectedTime;
+    private string reportlocation ;
+    private List<DateTime> interviewTimes = new List<DateTime>();
+    private DateTime interviewDateTime = DateTime.Now;
+    private List<Branch> branch;
+
+    private void InitializeInterviewTimes()
+    {
+        interviewTimes.Clear();
+        var startTime = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 10, 0, 0);
+        var endTime = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 20, 0, 0);
+
+        while (startTime <= endTime)
+        {
+            interviewTimes.Add(startTime);
+            startTime = startTime.AddMinutes(30);
+        }
+
+
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_checkedAuth)
+        {
+            _checkedAuth = true;
+            empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                NavigationManager.NavigateTo("/login", forceLoad: true);
+                return;
+            }
+        }
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                errorMessage = "Not authorized or EmpCode not found.";
+                appointedCandidates = new();
+                return;
+            }
+            interviewDateTime = DateTime.Now;
+            InitializeInterviewTimes();
+            await LoadAssignedCandidatesAsync();
+
+
+
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading candidates: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+
+    }
+    private async Task LoadAssignedCandidatesAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                appointedCandidates = new();
+                return;
+            }
+            if (interviewers == null || !interviewers.Any())
+            {
+                interviewers = await DbContext.intrvr.ToListAsync();
+            }
+
+            // Load only appointed candidates (Intrvstatus == 4)
+            appointedCandidates = await (
+            from j in DbContext.JobApp
+            join p in DbContext.design on j.DesignId equals p.DesignId into designJoin
+            from p in designJoin.DefaultIfEmpty()
+            join c in DbContext.clPrc on j.PrcId equals c.PrcId into clPrcJoin
+            from c in clPrcJoin.DefaultIfEmpty()
+            join i in DbContext.Interview on j.JobId equals i.JobId into interviewJoin
+            from i in interviewJoin
+                .OrderByDescending(x => x.IntrvDt)
+                .Take(1) // Take the latest interview for each job
+                .DefaultIfEmpty()
+            where i != null && i.Intrvstatus == 4
+            select new JobApplication
+                {
+                    JobId = j.JobId,
+                    Name = j.Name ?? string.Empty,
+                    EMail=j.EMail??string.Empty,
+                    MobileNo = j.MobileNo ?? string.Empty,
+                    IntrvLocation = j.IntrvLocation ?? string.Empty,
+                    CTC=j.CTC??string.Empty,
+                    DesignName = p != null ? p.DesignName ?? string.Empty : string.Empty,
+                    Process = c != null ? c.WorkDescription ?? string.Empty : string.Empty,
+                    Intrvr = i != null ? i.Intrvr ?? string.Empty : string.Empty,
+
+                }
+            ).ToListAsync();
+
+
+            // Ensure Selected property is initialized
+            // foreach (var c in appointedCandidates)
+            //     c.Selected = false;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading appointed candidates: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    private void OnSelectCandidate(JobApplication candidate, object checkedValue)
+    {
+        foreach (var c in appointedCandidates)
+            c.Selected = false;
+
+        candidate.Selected = (bool)checkedValue;
+        selectedCandidate = candidate.Selected ? candidate : null;
+    }
+    private async Task BackToList()
+    {
+        if (selectedCandidate != null)
+            selectedCandidate.Selected = false;
+        selectedCandidate = null;
+        await LoadAssignedCandidatesAsync();
+        StateHasChanged();
+
+    }
+    private DateTime? CombineDateAndTime(DateTime? date, string time)
+    {
+        if (date == null || string.IsNullOrEmpty(time))
+            return date;
+
+        if (DateTime.TryParseExact(time, "hh:mm tt", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedTime))
+        {
+            return date.Value.Date.Add(parsedTime.TimeOfDay);
+        }
+        return date;
+    }
+    private async Task OnSubmitAppointment()
+    {
+        if (selectedCandidate == null)
+        {
+            errorMessage = "No candidate selected.";
+            return;
+        }
+
+        // Collect parameters
+        var name = selectedCandidate.Name;
+        var mobileNo = selectedCandidate.MobileNo;
+        var email = selectedCandidate.EMail;
+        var reportTo = reportto;
+        var reportLocation = reportlocation;
+        var reportDateTime = CombineDateAndTime(selectedDate, selectedTime);
+
+        if (string.IsNullOrWhiteSpace(mobileNo) || string.IsNullOrWhiteSpace(reportTo) ||
+            string.IsNullOrWhiteSpace(reportLocation) || reportDateTime == null || string.IsNullOrWhiteSpace(email))
+        {
+            errorMessage = "All fields are required.";
+            return;
+        }
+
+        try
+        {
+            // Call the stored procedure using FromSqlRaw or ExecuteSqlRaw
+            var sql = "EXEC sp_SubmitAppointmentSMS @Name={0}, @MobileNo={1},@Email={2}, @ReportTo={3}, @ReportLocation={4}, @ReportDateTime={5}";
+            await DbContext.Database.ExecuteSqlRawAsync(sql,name, mobileNo,email ,reportTo, reportLocation, reportDateTime);
+
+            errorMessage = "Appointment submitted successfully!";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error submitting appointment: {ex.Message}";
+        }
+    }
+    private async Task SendNotifications()
+    {
+        var selected = appointedCandidates.Where(c => c.Selected).ToList();
+        if (!selected.Any())
+        {
+            errorMessage = "Please select at least one candidate.";
+            return;
+        }
+
+        foreach (var candidate in selected)
+        {
+            // Send Email
+            await SendEmailAsync(candidate.EMail, candidate.Name);
+
+            // Send SMS
+            await SendSmsAsync(candidate.MobileNo, candidate.Name);
+        }
+
+        errorMessage = "Notifications sent successfully!";
+    }
+
+    // Dummy implementations - replace with your actual email/SMS logic
+    private Task SendEmailAsync(string email, string name)
+    {
+        // TODO: Implement your email sending logic here
+        Console.WriteLine($"Email sent to {email} ({name})");
+        return Task.CompletedTask;
+    }
+
+    private Task SendSmsAsync(string mobile, string name)
+    {
+        // TODO: Implement your SMS sending logic here
+        Console.WriteLine($"SMS sent to {mobile} ({name})");
+        return Task.CompletedTask;
+    }
+}
+

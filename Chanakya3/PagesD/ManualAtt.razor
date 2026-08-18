@@ -1,0 +1,271 @@
+﻿@page "/ManualAtt"
+@using Chanakya3.Data
+@layout HomeLayout
+@inject Chanakya3.Data.DbCntx DbCntx
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+@* <div class="page-header mb-4">
+    <div class="row">
+        <div class="col-sm-12">
+            <h5 class="page-title">Manage Shift & WeekOff</h5>
+        </div>
+    </div>
+</div> *@
+<div class="card filter-card mb-4 shadow-sm" style="margin-top:5px">
+    <div class="card-body">
+        <h5 class="page-title">Manage Shift & WeekOff</h5>
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-3 col-md-3 col-lg-3">
+                <div class="input-block mb-0 form-focus">
+                    <label for="dropAttDay" class="block text-sm font-semibold text-gray-700 mb-1">Roster Type:</label>
+                    <select id="dropAttDay" @bind="selectedAttDay" class="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
+                        <option value="0">--Select--</option>
+                        <option value="1">Yesterday</option>
+                        <option value="2">Today</option>
+                    </select>
+                </div>
+            </div>
+                <div class="col-sm-3 col-md-3 col-lg-3">
+                    <div class="input-block mb-0 form-focus select-focus">
+                        <label for="dropAttType" class="block text-sm font-semibold text-gray-700 mb-1">Roster Type:</label>
+                        <select id="dropAttType" @bind="selectedAttType" class="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
+                            <option value="0">--Select--</option>
+                            <option value="1">Present</option>
+                            <option value="3">HalfDay</option>
+                            <option value="2">Absent</option>
+                        </select>
+                    </div>
+                </div>
+        
+
+            <div class="col-sm-3 col-md-3 col-lg-3">
+                <div class="input-block mb-0 form-focus">
+                    <label for="effectiveDate" class="block text-sm font-semibold text-gray-700 mb-1">Effective Date:</label>
+                    <input type="date" @bind="effectiveDate" min="@DateTime.Today.ToString("yyyy-MM-dd")" class="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors" />
+                </div>
+            </div>
+            <div class="col-sm-3 col-md-auto col-lg-2">
+                <div class="d-grid">
+                    <button type="button" class="btn btn-primary add-btn w-100" @onclick="UpdateAtt" disabled="@isRaisingException">
+                        @if (isRaisingException)
+                        {
+                            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                            <span class="ms-2">Updating...</span>
+                        }
+                        else
+                        {
+                            <span><i class="fas fa-paper-plane me-2"></i>Update</span>
+                        }
+                    </button>
+
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(raiseMessage))
+        {
+            <div class="alert @(raiseMessageSuccess ? "alert-success" : "alert-danger") mt-3" role="alert">
+                @raiseMessage
+            </div>
+        }
+    </div>
+</div>
+<div class="row">
+    <div class="col-lg-12">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="card-title mb-0">Team Roster</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover custom-table mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>
+                                    <input type="checkbox" @bind="selectAll" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
+                                </th>
+                                <th>Empid</th>
+                                <th>Empcode</th>
+                                <th>EmpName</th>
+                                <th>YestAtt</th>
+                                <th>TdyAtt</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-gray-700 text-sm divide-y divide-gray-200">
+                            @if (employees != null)
+                            {
+                                @foreach (var emp in employees)
+                                {
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="py-3 px-6 text-center">
+                                            <input type="checkbox" @bind="emp.IsSelected" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
+                                        </td>
+                                        <td>@emp.Empid</td>
+                                        <td>@emp.Empcode</td>
+                                        <td>@emp.EmpName</td>
+                                        <td>@emp.YestAtt</td>
+
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<h3>ManualAtt</h3>
+
+@code {
+    private string selectedAttDay;
+    private string selectedAttType;
+    private int selectedShift = 0;
+    private int selectedWeekOff = 0;
+    private DateTime effectiveDate = DateTime.Today;
+    private string empcode;
+    private string supervisor;
+    // State
+    private bool isRaisingException = false;
+    private bool isComponentInitializedOnClient = false;
+    private string raiseMessage;
+    private bool raiseMessageSuccess;
+    private bool isGlobalLoading = true;
+    private List<EmployeeManualAttlist> employees;
+    private bool _selectAll;
+    private bool selectAll
+    {
+        get => _selectAll;
+        set
+        {
+            if (_selectAll != value)
+            {
+                _selectAll = value;
+                if (employees != null)
+                {
+                    foreach (var emp in employees)
+                    {
+                        emp.IsSelected = _selectAll;
+                    }
+                }
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+
+        if (firstRender && !isComponentInitializedOnClient)
+        {
+            // This ensures the client-side specific logic runs only once
+            // after the component has fully rendered in the browser.
+
+            Console.WriteLine("OnAfterRenderAsync: First render, initializing client-side data.");
+            isGlobalLoading = true; // Keep loading state active
+            StateHasChanged(); // Force UI update to show loader
+
+            try
+            {
+                // 1. Get empCode from localStorage
+                empcode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+                Console.WriteLine($"OnAfterRenderAsync: Retrieved EmpCode: '{empcode ?? "null/empty"}'");
+
+                // 2. Validate empCode
+                if (string.IsNullOrWhiteSpace(empcode))
+                {
+                    Console.WriteLine("OnAfterRenderAsync: EmpCode is null or empty. Redirecting to login.");
+                    NavigationManager.NavigateTo("/login", forceLoad: true);
+                    return; // Exit early if redirecting
+                }
+                supervisor = empcode;
+
+                // 5. Load initial exception records
+               
+                employees = await DbCntx.GetEmployeeAttAsync(empcode,DateTime.Now); // This method internally handles its own loading flags and StateHasChanged
+
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Error during OnAfterRenderAsync initialization: {ex.Message}");
+                // Optionally display a user-friendly error message on the page
+                raiseMessage = "An error occurred while loading page data. Please try again.";
+                raiseMessageSuccess = false;
+            }
+            finally
+            {
+                isComponentInitializedOnClient = true; // Mark as initialized
+                isGlobalLoading = false; // Turn off global loading once everything is attempted
+                StateHasChanged(); // Final re-render to display data or "no records" message
+            }
+        }
+    }
+
+    // Lifecycle method to load data on page load
+    protected override async Task OnInitializedAsync()
+    {
+        return;
+    }
+    private void ToggleSelectAll(ChangeEventArgs e)
+    {
+        selectAll = (bool)e.Value;
+        if (employees != null)
+        {
+            foreach (var emp in employees)
+            {
+                emp.IsSelected = selectAll;
+            }
+        }
+    }
+    private async Task UpdateAtt()
+    {
+        isRaisingException = true;
+        raiseMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var selectedEmployees = employees.Where(e => e.IsSelected).ToList();
+            if (!selectedEmployees.Any())
+                return;
+
+            if (effectiveDate < DateTime.Today)
+            {
+                raiseMessage = "Backdate is not allowed for Effective Date.";
+                raiseMessageSuccess = false;
+                return;
+            }
+
+            // await DbCntx.UpdateEmployeeShiftsAsync(
+            //     selectedEmployees.Select(e => e.Empcode).ToList(),
+            //     selectedRosterType,
+            //     selectedShift,
+            //     selectedWeekOff,
+            //     effectiveDate, supervisor);
+
+            employees = await DbCntx.GetEmployeeAttAsync(supervisor,DateTime.Now);
+
+            foreach (var emp in employees)
+                emp.IsSelected = false;
+
+            selectAll = false;
+            raiseMessage = "Update successful.";
+            raiseMessageSuccess = true;
+        }
+        catch (Exception ex)
+        {
+            raiseMessage = "Update failed: " + ex.Message;
+            raiseMessageSuccess = false;
+        }
+        finally
+        {
+            isRaisingException = false;
+            StateHasChanged();
+        }
+    }
+
+}

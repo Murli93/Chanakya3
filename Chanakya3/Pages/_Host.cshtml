@@ -1,0 +1,68 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.Components.Web
+@namespace Chanakya3.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <base href="~/" />
+    <link href="css/site.css" rel="stylesheet" />
+    <title>Chanakya 3.0</title>
+    <component type="typeof(HeadOutlet)" render-mode="ServerPrerendered" />
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <script src="js/printsection.js"></script>
+    <script src="js/scanner.js"></script>
+    <script src="js/cookieHelper.js"></script>
+    <script src="~/js/site.js"></script>
+</head>
+<body>
+    <component type="typeof(App)" render-mode="ServerPrerendered" />
+
+    <div id="blazor-error-ui">
+        <environment include="Staging,Production">
+            An error has occurred. This application may no longer respond until reloaded.
+        </environment>
+        <environment include="Development">
+            An unhandled exception has occurred. See browser dev tools for details.
+        </environment>
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">🗙</a>
+    </div>
+
+
+
+    <!-- Blazor Server script after client libs -->
+    <script src="_framework/blazor.server.js"></script>
+    <script>
+        window.blazorSetCookie = function (name, value, expires) {
+            let cookie = name + "=" + encodeURIComponent(value) + "; path=/";
+        if (expires) {
+            let date = new Date(expires);
+        cookie += "; expires=" + date.toUTCString();
+            }
+        document.cookie = cookie;
+        };
+        window.blazorGetCookie = function (name) {
+            let match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+        return match ? decodeURIComponent(match[2]) : "";
+        };
+
+            window.downloadFromText = (filename, text, mime) => {
+            mime = mime || "text/plain;charset=utf-8;";
+            const blob = new Blob([text], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename || "download.txt";
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
+                URL.revokeObjectURL(url);
+                a.remove();
+            }, 100);
+        };
+
+    </script>
+</body>
+</html>

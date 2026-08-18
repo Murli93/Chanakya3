@@ -1,0 +1,721 @@
+﻿@page "/notifications"
+@layout ClientModule.ClientLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@inject Chanakya3.Data.DbCntx DBCntx
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+@inject IHttpContextAccessor HttpContextAccessor
+@inject IJSRuntime JSRuntime
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+
+    <h3 class="fw-bold text-Secondary mb-0">
+        Notifications
+    </h3>
+
+    @if (CanSend)
+    {
+        <button class="btn btn-primary" @onclick="OpenNotificationForm">
+            <i class="fas fa-plus me-1"></i>
+            Create Notification
+        </button>
+    }
+
+</div>
+
+
+@if (ShowNotificationForm)
+{
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create Notification</h5>
+                    <button type="button" class="btn-close" @onclick="CloseNotificationForm"></button>
+                </div>
+
+                <EditForm Model="formModel" OnValidSubmit="CreateNotification">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary />
+
+                    <div class="modal-body">
+                        <!-- Notification Type -->
+                        <div class="mb-3">
+                            <label class="form-label"><b>Notification Type</b></label>
+                            <select class="form-select" value="@formModel.NotificationType" @onchange="OnNotificationTypeChanged">
+                                <option value="">-- Select Type --</option>
+                                <option value="Attendance">Attendance Exception</option>
+                                <option value="Reimbursement">Reimbursement Approval</option>
+                            </select>
+                            @if (string.IsNullOrEmpty(formModel.NotificationType))
+                            {
+                                <div class="text-danger small">Please select a notification type</div>
+                            }
+                        </div>
+
+                        <!-- Select Role -->
+                        <div class="mb-3">
+                            <label class="form-label"><b>Select Role</b></label>
+                            <select class="form-select"
+                                    value="@formModel.SelectedRole"
+                                    @onchange="OnRoleChanged">
+
+                                <option value="">-- Select Role --</option>
+
+
+                                @if (CurrentRole == "SKF" || CurrentRole == "NSBBPO")
+                                {
+                                    <option value="SKF">SKFHead</option>
+                                    <option value="ZSM">ZSM</option>
+                                    <option value="RBM">RBM</option>
+                                    <option value="RSO">RSO</option>
+                                    <option value="NSBBPO">NSBBPO</option>
+                                }
+                                else if (CurrentRole == "ZSM")
+                                {
+                                    <option value="RBM">RBM</option>
+                                    <option value="RSO">RSO</option>
+                                }
+                                else if (CurrentRole == "RBM")
+                                {
+                                    <option value="RSO">RSO</option>
+                                }
+                            </select>
+                            @if (string.IsNullOrEmpty(formModel.SelectedRole))
+                            {
+                                <div class="text-danger small">Please select a role</div>
+                            }
+                        </div>
+
+                        <!-- Select Clients -->
+                        <div class="mb-3">
+                            <label class="form-label"><b>Select Client(s)</b></label>
+                            <div class="border rounded p-2"
+                                 style="max-height:250px; overflow-y:auto;"
+                                 disabled="@string.IsNullOrEmpty(formModel.SelectedRole)">
+
+                                @foreach (var client in FilteredClients)
+                                {
+                                    <div class="form-check">
+                                        <input class="form-check-input"
+                                               type="checkbox"
+                                               checked="@formModel.SelectedClients.Contains(client.CLGID)"
+                                               @onchange="(e) => OnClientCheckboxChanged(client.CLGID, e)" />
+
+                                        <label class="form-check-label">
+                                            @client.ClientName (@client.ClientDesign)
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+
+                            @if (!formModel.SelectedClients.Any())
+                            {
+                                <div class="text-danger small">
+                                    Please select at least one client
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Title -->
+                        <div class="mb-3">
+                            <label class="form-label"><b>Title</b></label>
+                            <InputText class="form-control" @bind-Value="formModel.Title" placeholder="Enter notification title" />
+                            <ValidationMessage For="() => formModel.Title" />
+                        </div>
+
+                        <!-- Message -->
+                        <div class="mb-3">
+                            <label class="form-label"><b>Message</b></label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="formModel.Message" placeholder="Enter notification message" />
+                        </div>
+
+                        <!-- Remark -->
+                        <div class="mb-3">
+                            <label class="form-label"><b>Remark</b></label>
+                            <InputTextArea class="form-control" rows="2" @bind-Value="formModel.Remark" placeholder="Enter remark (optional)" />
+                        </div>
+                    </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseNotificationForm">Cancel</button>
+                        <button type="submit" class="btn btn-primary"
+                                disabled="@(string.IsNullOrEmpty(formModel.NotificationType) ||
+                                                                          string.IsNullOrEmpty(formModel.SelectedRole) ||
+                                                                          !formModel.SelectedClients.Any() ||
+                                                                          string.IsNullOrEmpty(formModel.Title))">
+                            Create & Send
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(SuccessMessage))
+                    {
+                        <div class="alert alert-success m-3">
+                            @SuccessMessage
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(ErrorMessage))
+                    {
+                        <div class="alert alert-danger m-3">
+                            @ErrorMessage
+                        </div>
+                    }
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+<hr />
+
+<div class="row mt-4">
+    <div class="col-lg-8" style="max-width: 70%; flex: 0 0 70%;">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary p-2">
+                <div class="btn-group w-30" role="group">
+
+                    <button class="btn @(ShowInbox ? "btn-light text-primary fw-bold" : "btn-primary")"
+                            @onclick="() => ShowInbox = true">
+                        Inbox
+                    </button>
+
+                    <button class="btn @(!ShowInbox ? "btn-light text-primary fw-bold" : "btn-primary")"
+                            @onclick="() => ShowInbox = false">
+                        Outbox
+                    </button>
+
+                </div>
+            </div>
+
+            <div class="card-body p-0">
+                @if ((ShowInbox ? InboxNotifications : OutboxNotifications).Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>@(ShowInbox ? "From" : "To")</th>
+                                    <th>Type</th>
+                                    <th>Title</th>
+                                    <th>Message</th>
+                                    <th>Remark</th>
+                                    <th>Status</th>
+                                    @if (ShowInbox)
+                                    {
+                                        <th>Update</th>
+                                    }
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var n in (ShowInbox ? InboxNotifications : OutboxNotifications))
+                                {
+                                    <tr>
+                                        <td>
+                                            @(ShowInbox
+                                                ? n.SenderName
+                                                : n.ReceiverName)
+                                        </td>
+                                        <td>@n.NotificationType</td>
+                                        <td>@n.Title</td>
+                                        <td>@n.Message</td>
+                                        <td>@n.Remark</td>
+                                        <td>
+                                            <span class="badge bg-info">@n.Status</span>
+                                        </td>
+
+                                        @if (ShowInbox)
+                                        {
+                                            <td>
+                                                @if (n.Status != "Closed")
+                                                {
+                                                    <select class="form-select form-select-sm"
+                                                            @onchange="@((ChangeEventArgs e) => UpdateStatus(n, e.Value?.ToString() ?? ""))">
+
+                                                        <option value="">- Update -</option>
+
+                                                        @foreach (var status in GetNextStatuses(n.Status ?? "Pending"))
+                                                        {
+                                                            <option value="@status">@status</option>
+                                                        }
+                                                    </select>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">Closed</span>
+                                                }
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="p-4 text-center text-muted">
+                        <p class="mb-0">No notifications found.</p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+
+    private int CLGID;
+    private string CurrentRole = "";
+
+    private bool ShowNotificationForm = false;
+
+    private string SuccessMessage = "";
+    private string ErrorMessage = "";
+
+    private List<Chanakya3.Data.ClientLogin> FilteredClients = new();
+    private List<Chanakya3.Data.ClientLogin> AllowedReceivers = new();
+    private List<NotificationViewModel> Notifications = new();
+
+    private NotificationFormModel formModel = new();
+
+    public string? NotificationType { get; set; }
+
+    private bool ShowInbox = true;
+
+    private List<NotificationViewModel> InboxNotifications = new();
+    private List<NotificationViewModel> OutboxNotifications = new();
+
+    bool CanSend =>
+        CurrentRole == "SKF"
+        || CurrentRole == "NSB"
+        || CurrentRole == "ZSM"
+        || CurrentRole == "RBM"
+        || CurrentRole == "NSBBPO";
+
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        var cookie = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+
+        if (!string.IsNullOrEmpty(cookie))
+            CLGID = Convert.ToInt32(cookie);
+
+        var currentUser = await DBCntx.clientLogin
+            .FirstOrDefaultAsync(x => x.CLGID == CLGID);
+
+        if (currentUser != null)
+            CurrentRole = currentUser.ClientDesign ?? "";
+
+        await LoadAllowedReceivers();
+        await LoadNotifications();
+    }
+
+
+
+    private void OpenNotificationForm()
+    {
+        ShowNotificationForm = true;
+        formModel = new();
+        ErrorMessage = "";
+        SuccessMessage = "";
+    }
+
+
+
+    private void CloseNotificationForm()
+    {
+        ShowNotificationForm = false;
+        formModel = new();
+        FilteredClients.Clear();
+        ErrorMessage = "";
+        SuccessMessage = "";
+    }
+
+
+
+    private async Task LoadAllowedReceivers()
+    {
+        if (CurrentRole == "SKF" || CurrentRole == "NSBBPO" || CurrentRole == "NSB")
+        {
+            AllowedReceivers = await DBCntx.clientLogin
+                .ToListAsync();
+        }
+        else if (CurrentRole == "ZSM")
+        {
+            var empCodes = await DBCntxClient.SKFRso
+                .Where(x => x.ZSMClgId == CLGID)
+                .Select(x => x.EmpCode)
+                .ToListAsync();
+
+            AllowedReceivers = await DBCntx.clientLogin
+                .Where(x =>
+                    empCodes.Contains(x.CLID.ToString()) &&
+                    (x.ClientDesign == "RBM" ||
+                     x.ClientDesign == "RSO"))
+                .ToListAsync();
+        }
+        else if (CurrentRole == "RBM")
+        {
+            var empCodes = await DBCntxClient.SKFRso
+                .Where(x => x.RBMClgId == CLGID)
+                .Select(x => x.EmpCode)
+                .ToListAsync();
+
+            AllowedReceivers = await DBCntx.clientLogin
+                .Where(x =>
+                    empCodes.Contains(x.CLID.ToString()) &&
+                    x.ClientDesign == "RSO")
+                .ToListAsync();
+        }
+    }
+
+    private void OnClientCheckboxChanged(int clgid, ChangeEventArgs e)
+    {
+        bool isChecked = e.Value as bool? ?? false;
+
+        if (isChecked)
+        {
+            if (!formModel.SelectedClients.Contains(clgid))
+                formModel.SelectedClients.Add(clgid);
+        }
+        else
+        {
+            formModel.SelectedClients.Remove(clgid);
+        }
+    }
+
+
+    private async Task OnNotificationTypeChanged(ChangeEventArgs e)
+    {
+        formModel.NotificationType = e.Value?.ToString() ?? "";
+        formModel.SelectedRole = "";
+        formModel.SelectedClients.Clear();
+        FilteredClients.Clear();
+    }
+
+
+
+    private async Task OnRoleChanged(ChangeEventArgs e)
+    {
+        formModel.SelectedRole = e.Value?.ToString() ?? "";
+        formModel.SelectedClients.Clear();
+
+        if (!string.IsNullOrEmpty(formModel.SelectedRole))
+        {
+            await LoadFilteredClients();
+        }
+    }
+
+    private void SwitchView(bool inbox)
+    {
+        ShowInbox = inbox;
+    }
+
+
+    private async Task OnClientSelectionChanged(ChangeEventArgs e)
+    {
+        formModel.SelectedClients.Clear();
+
+        if (e.Value is string[] selectedValues)
+        {
+            foreach (var value in selectedValues)
+            {
+                if (int.TryParse(value, out int clgid))
+                {
+                    formModel.SelectedClients.Add(clgid);
+                }
+            }
+        }
+    }
+
+
+
+    private async Task LoadFilteredClients()
+    {
+        if (string.IsNullOrEmpty(formModel.SelectedRole))
+        {
+            FilteredClients.Clear();
+            return;
+        }
+
+        if (CurrentRole == "SKF" || CurrentRole == "NSBBPO" || CurrentRole == "NSB")
+        {
+            FilteredClients = await DBCntx.clientLogin
+                .Where(x => x.ClientDesign == formModel.SelectedRole)
+                .ToListAsync();
+        }
+        else if (CurrentRole == "ZSM")
+        {
+            var empCodes = await DBCntxClient.SKFRso
+                .Where(x => x.ZSMClgId == CLGID)
+                .Select(x => x.EmpCode)
+                .ToListAsync();
+
+            FilteredClients = await DBCntx.clientLogin
+                .Where(x =>
+                    empCodes.Contains(x.CLID.ToString()) &&
+                    x.ClientDesign == formModel.SelectedRole)
+                .ToListAsync();
+        }
+        else if (CurrentRole == "RBM")
+        {
+            if (formModel.SelectedRole == "RSO")
+            {
+                var empCodes = await DBCntxClient.SKFRso
+                    .Where(x => x.RBMClgId == CLGID)
+                    .Select(x => x.EmpCode)
+                    .ToListAsync();
+
+                FilteredClients = await DBCntx.clientLogin
+                    .Where(x =>
+                        empCodes.Contains(x.CLID.ToString()) &&
+                        x.ClientDesign == "RSO")
+                    .ToListAsync();
+            }
+            else
+            {
+                FilteredClients.Clear();
+            }
+        }
+    }
+
+
+
+    private async Task CreateNotification()
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(formModel.NotificationType) ||
+                string.IsNullOrEmpty(formModel.SelectedRole) ||
+                !formModel.SelectedClients.Any() ||
+                string.IsNullOrEmpty(formModel.Title))
+            {
+                ErrorMessage = "Please fill in all required fields.";
+                return;
+            }
+
+            int notificationsCreated = 0;
+
+            // Get all employees mapped to selected clients
+            var selectedEmpCodes = await DBCntx.clientLogin
+                .Where(x => formModel.SelectedClients.Contains(x.CLGID))
+                .Select(x => x.CLID.ToString())
+                .ToListAsync();
+
+            foreach (var receiverCLGID in formModel.SelectedClients)
+            {
+                var receiver = AllowedReceivers
+                    .FirstOrDefault(x => x.CLGID == receiverCLGID);
+
+                if (receiver == null)
+                {
+                    ErrorMessage = "You are not authorized to send notifications to one or more selected users.";
+                    return;
+                }
+
+                // If custom title and message provided, use them; otherwise generate based on type
+                string title = formModel.Title;
+                string message = formModel.Message;
+
+                if (string.IsNullOrEmpty(message) && formModel.NotificationType == "Attendance")
+                {
+                    var pendingCount = await DBCntxClient.AttendanceExcp
+                        .Where(x => selectedEmpCodes.Contains(x.Empcode ?? "") && (x.Aprv == null || x.Aprv == 0))
+                        .CountAsync();
+
+                    if (pendingCount > 0)
+                    {
+                        message = $"You have {pendingCount} pending attendance exception(s) requiring your approval.";
+                    }
+                }
+                else if (string.IsNullOrEmpty(message) && formModel.NotificationType == "Reimbursement")
+                {
+                    var pendingReimb = await DBCntxClient.Reimbursements
+                        .Where(x => selectedEmpCodes.Any(sc => sc == x.EmpCode) && x.Status == "Pending")
+                        .ToListAsync();
+
+                    if (pendingReimb.Any())
+                    {
+                        var totalAmount = pendingReimb.Sum(x => x.Amount ?? 0);
+                        message = $"You have {pendingReimb.Count} pending reimbursement(s) with a total amount of {totalAmount:C} requiring your approval.";
+                    }
+                }
+
+                var notif = new SKFNotification
+                {
+                    SenderEmpCode = CLGID,
+                    SenderRole = CurrentRole,
+
+                    ReceiverEmpCode = receiverCLGID,
+                    ReceiverRole = receiver.ClientDesign,
+
+                    NotificationType = formModel.NotificationType,
+
+                    Title = title,
+                    Message = message,
+                    Remark = formModel.Remark,
+
+                    Status = "Pending",
+                    CreatedOn = DateTime.Now
+                };
+
+                DBCntxClient.SKFNotifications.Add(notif);
+                notificationsCreated++;
+            }
+
+            if (notificationsCreated > 0)
+            {
+                await DBCntxClient.SaveChangesAsync();
+                SuccessMessage = $"Successfully created and sent {notificationsCreated} notification(s)!";
+                await LoadNotifications();
+                await Task.Delay(1000);
+                CloseNotificationForm();
+            }
+            else
+            {
+                ErrorMessage = "No recipients found for the selected criteria.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Error creating notification: {ex.Message}";
+        }
+    }
+
+
+
+    private async Task LoadNotifications()
+    {
+        var clientUsers = await DBCntx.clientLogin.ToListAsync();
+
+        // Inbox
+        var inbox = await DBCntxClient.SKFNotifications
+            .Where(x => x.ReceiverEmpCode == CLGID)
+            .OrderByDescending(x => x.CreatedOn)
+            .ToListAsync();
+
+        InboxNotifications = inbox
+            .Select(n => new NotificationViewModel
+            {
+                NotifId = n.NotifId,
+                NotificationType = n.NotificationType,
+                SenderName = clientUsers
+                    .FirstOrDefault(x => x.CLGID == n.SenderEmpCode)
+                    ?.ClientName,
+
+                Title = n.Title,
+                Message = n.Message,
+                Remark = n.Remark,
+                Status = n.Status
+            })
+            .ToList();
+
+        // Outbox
+        var outbox = await DBCntxClient.SKFNotifications
+            .Where(x => x.SenderEmpCode == CLGID)
+            .OrderByDescending(x => x.CreatedOn)
+            .ToListAsync();
+
+        OutboxNotifications = outbox
+            .Select(n => new NotificationViewModel
+            {
+                NotifId = n.NotifId,
+                NotificationType = n.NotificationType,
+                ReceiverName = clientUsers
+                    .FirstOrDefault(x => x.CLGID == n.ReceiverEmpCode)
+                    ?.ClientName,
+
+                Title = n.Title,
+                Message = n.Message,
+                Remark = n.Remark,
+                Status = n.Status
+            })
+            .ToList();
+    }
+
+    private async Task UpdateStatus(NotificationViewModel item, string status)
+    {
+        var notif = await DBCntxClient
+            .SKFNotifications
+            .FirstOrDefaultAsync(x => x.NotifId == item.NotifId);
+
+        if (notif == null)
+            return;
+
+        if (!IsValidStatusTransition(notif.Status ?? "", status))
+        {
+            ErrorMessage = $"Cannot move status from {notif.Status} back to {status}.";
+            await LoadNotifications();
+            return;
+        }
+
+        notif.Status = status;
+        notif.UpdatedOn = DateTime.Now;
+
+        await DBCntxClient.SaveChangesAsync();
+        await LoadNotifications();
+    }
+
+    private List<string> GetNextStatuses(string currentStatus)
+    {
+        return currentStatus switch
+        {
+            "Pending" => new() { "Seen", "In Progress", "Completed", "Closed" },
+
+            "Seen" => new() { "In Progress", "Completed", "Closed" },
+
+            "In Progress" => new() { "Completed", "Closed" },
+
+            "Completed" => new() { "Closed" },
+
+            _ => new()
+        };
+    }
+
+    private bool IsValidStatusTransition(string currentStatus, string newStatus)
+    {
+        var statusOrder = new Dictionary<string, int>
+    {
+        { "Pending", 1 },
+        { "Seen", 2 },
+        { "In Progress", 3 },
+        { "Completed", 4 },
+        { "Closed", 5 }
+    };
+
+        if (!statusOrder.ContainsKey(currentStatus) ||
+            !statusOrder.ContainsKey(newStatus))
+            return false;
+
+        return statusOrder[newStatus] >= statusOrder[currentStatus];
+    }
+
+
+    public class NotificationFormModel
+    {
+        public string NotificationType { get; set; } = "";
+        public string SelectedRole { get; set; } = "";
+        public List<int> SelectedClients { get; set; } = new();
+        public string Title { get; set; } = "";
+        public string Message { get; set; } = "";
+        public string Remark { get; set; } = "";
+    }
+
+
+
+    public class NotificationViewModel
+    {
+        public int NotifId { get; set; }
+        public string? SenderName { get; set; }
+        public string? ReceiverName { get; set; }
+        public string? Title { get; set; }
+        public string? Message { get; set; }
+        public string? Remark { get; set; }
+        public string? Status { get; set; }
+        public string? NotificationType {get; set; }
+    }
+
+}

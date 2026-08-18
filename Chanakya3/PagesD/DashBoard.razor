@@ -1,0 +1,288 @@
+﻿@page "/dashboard"
+@using System.Globalization
+@using Chanakya3.Data
+@layout HomeLayout
+@using Microsoft.AspNetCore.Components.Forms
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<h3 class="page-title">Biometric Attendance</h3>
+
+@if (empCode != null && Rosters != null && Rosters.Any())
+{
+    @* The outer div for the Roster section container *@
+    <div class="card mb-4 shadow-sm fnt-75">
+        <div class="card-body">
+            <h5 class="card-title mb-3">Roster Details</h5> @* Changed title for clarity *@
+
+            @foreach (var roster in Rosters)
+            {
+                <div class="row g-2 mb-3 align-items-center border-bottom pb-3">
+                    @* Use g-2 for smaller gutter, mb-3 for spacing between each roster entry, border-bottom to separate *
+                    
+                    @* Employee Info Group (e.g., EmpCode, EmpName, ReportTo) *@
+                    <div class="col-md-4 col-sm-6">
+                        <h6 class="text-primary fw-bold">Employee Information</h6>
+                        <p class="mb-1"><small>EmpCode:<strong> @(roster.Empcode ?? "N/A")</strong></small></p>
+                        <p class="mb-1"><small>EmpName:<strong> @(roster.EmpName ?? "N/A")</strong></small></p>
+                        <p class="mb-0"><small>ReportTo:<strong> @(roster.Supervisor ?? "N/A")</strong></small></p>
+                    </div>
+
+                    @* Shift Information Group (e.g., Shift, WeekOff, NextShiftDt, NextShift) *@
+                    <div class="col-md-4 col-sm-6">
+                        <h6 class="text-success fw-bold">Current Shift Details</h6>
+                        <p class="mb-1"><small>Shift: <strong>@(roster.ShiftName ?? "N/A")</strong></small></p>
+                        <p class="mb-1"><small>WeekOff:<strong> @(roster.WeekOff ?? "N/A")</strong></small></p>
+             
+                    </div>
+
+                    @* Next WeekOff Information Group *@
+                    <div class="col-md-4 col-sm-6">
+                        <h6 class="text-info fw-bold">Next Week Off</h6>
+                        <p class="mb-1"><small>Next Shift Date:<strong> @(roster.NextShiftDt?.ToString("yyyy-MM-dd") ?? "N/A")</strong></small></p>
+                        <p class="mb-0"><small>Next Shift:<strong>@(roster.NextShift ?? "N/A")</strong></small></p>
+                        <p class="mb-1"><small>Next WkOff Date:<strong> @(roster.NextwkOffDt?.ToString("yyyy-MM-dd") ?? "N/A")</strong></small></p>
+                        <p class="mb-0"><small>Next WeekOff:<strong> @(roster.NextWeekOff ?? "N/A")</strong></small></p>
+                    </div>
+
+                </div>
+            }
+        </div>
+    </div>
+}
+else if (empCode != null && (Rosters == null || !Rosters.Any()))
+{
+    @* Message for when empCode is available but no roster data is found *@
+    <div class="alert alert-info text-center mt-3" role="alert">
+        No roster information available for the current employee.
+    </div>
+}
+                   
+
+
+    
+
+@* Display summary badges only if data is loaded and employee is authenticated *@
+@if (AttendanceRecords != null && AttendanceSummaries !=null && AttendanceRecords.Any())
+{
+    foreach (var summary in AttendanceSummaries)
+    {
+    <div class="row filter-row mb-4 gx-3">
+        @* Added gx-3 for column spacing, mb-4 for margin-bottom *@
+        <div class="col-md-2 col-sm-4 col-6 mb-2">
+            @* Responsive columns for badges *@
+            <div class="badge bg-success w-100 p-2 text-center shadow-sm">
+                <h5 class="m-0">Present: @summary.Present</h5>
+            </div>
+        </div>
+        <div class="col-md-2 col-sm-4 col-6 mb-2">
+            <div class="badge bg-danger w-100 p-2 text-center shadow-sm">
+                <h5 class="m-0">Absent: @summary.Absent</h5>
+            </div>
+        </div>
+        <div class="col-md-2 col-sm-4 col-6 mb-2">
+            <div class="badge bg-info w-100 p-2 text-center shadow-sm">
+                @* Changed to info for Leave for better distinction *@
+                <h5 class="m-0">Leave: @summary.Leave</h5>
+            </div>
+        </div>
+        <div class="col-md-2 col-sm-4 col-6 mb-2">
+            <div class="badge bg-warning w-100 p-2 text-center shadow-sm">
+                <h5 class="m-0">WeekOff: @summary.WeekOff</h5>
+            </div>
+        </div>
+        <div class="col-md-2 col-sm-4 col-6 mb-2">
+            <div class="badge bg-primary w-100 p-2 text-center shadow-sm">
+                @* Changed to primary for Holiday *@
+                <h5 class="m-0">Holiday: @summary.Holiday</h5>
+            </div>
+        </div>
+    </div>
+    }
+}
+else  // Only show this if filter applied but no data
+{
+    <div class="alert alert-info text-center" role="alert">
+        No summary data available for the selected month and employee.
+    </div>
+}
+
+
+<div class="card mb-4 shadow-sm fnt-75">
+    <div class="card-body">
+        <h5 class="card-title mb-3">Attendance Dashboard</h5>
+        <div class="row g-3 align-items-end">
+            @* Added align-items-end for better alignment *@
+            <div class="col-md-3 col-sm-6">
+                <InputSelect @bind-Value="selectedMonth" class="form-select" id="monthSelect">
+                    <option value="">Select Month</option>
+                    @foreach (var month in Months)
+                    {
+                        <option value="@month.Mnth">@month.Mnth</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-auto col-sm-6">
+                @* Use col-md-auto to size button based on content *@
+                <button @onclick="SearchAttendance" class="btn btn-primary">Search</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="card shadow-sm">
+    <div class="card-header">
+        <h5 class="card-title m-0">Attendance Records</h5>
+    </div>
+    <div class="table-responsive">
+    <div class="card-body p-0">
+            @* p-0 to remove padding, table has its own   class="table table-striped custom-table mb-0" *@
+            <div class=" table-scroll-container">
+                <table class="table table-striped table-hover table-bordered">
+                    <thead class="table-dark sticky-top">
+                    <tr>
+                        @* <th>EmpName</th>
+                        <th>Empcode</th>
+                        <th>Branch</th>
+                        <th>ReportTo</th>
+                        <th>StartShift</th>
+                        <th>EndShift</th> *@
+                        <th>Date</th>
+                        <th>InTime</th>
+                        <th>OutTime</th>
+                        <th>AttHrs</th>
+                        <th>Status</th>
+                        <th>AttTy</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (AttendanceRecords != null && AttendanceRecords.Any())
+                    {
+                        foreach (var record in AttendanceRecords)
+                        {
+                            <tr>
+                                @* <td>@record.EmpName</td>
+                                <td>@record.Empcode</td>
+                                <td>@record.Branch</td>
+                                <td>@record.ReportTo</td>
+                                <td>@record.StartShift</td>
+                                <td>@record.EndShift</td> *@
+                                <td>@record.Dt</td> @* Format date for better readability *@
+                                <td>@record.Intime</td>
+                                <td>@record.OutTime</td>
+                                <td>@record.AttHrs</td>
+                                <td>
+                                    <span class="badge @GetStatusBadgeClass(record.Status)">@record.Status</span>
+                                </td>
+                                <td>@record.AttTy</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center py-4">No attendance records found for this month.</td> @* Adjusted colspan *@
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</div>
+
+
+@code {
+    private List<MonthItem> Months = new();
+    private string selectedMonth;
+    private string empCode;
+    private bool _checkedAuth = false;
+    //private AttendanceSummary summary = new();
+    private List<AttendanceSummary> AttendanceSummaries = new();
+    private List<AttendanceRecord> AttendanceRecords = new();
+    private List<Roster> Rosters = new();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_checkedAuth)
+        {
+            _checkedAuth = true;
+            empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                NavigationManager.NavigateTo("/login", forceLoad: true);
+                return;
+            }
+        }
+
+    }
+    // Dropdown months
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. Get empCode first
+        empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+
+
+        Months = await DbCntx.GetMonthItemsAsync(); 
+
+        selectedMonth = Months.FirstOrDefault()?.ID.ToString() ?? string.Empty;
+        // 2. Check for authentication immediately
+        if (string.IsNullOrWhiteSpace(empCode))
+        {
+            NavigationManager.NavigateTo("/login", forceLoad: true);
+            return; // Stop further execution if not authenticated
+        }
+       
+
+        //empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        //await GetAttSumm();
+        await GetRosters(); // New method for clarity
+       
+    }
+    private async Task GetRosters()
+    {
+        if (!string.IsNullOrEmpty(empCode))
+        {
+            Rosters = await DbCntx.GetRosterAsync(empCode);
+        }
+        else
+        {
+            // Optionally clear or set an empty list if empCode is null/empty
+            Rosters = new List<Roster>();
+            // Or log a warning: Console.WriteLine("EmpCode is null or empty, cannot load roster.");
+        }
+    }
+    private async Task GetAttSumm()
+    {
+        if (string.IsNullOrEmpty(selectedMonth) || string.IsNullOrEmpty(empCode))
+            return;
+
+        AttendanceSummaries = await DbCntx.GetAttendanceSummaryAsync(selectedMonth, empCode,1);
+    }
+
+    private async Task SearchAttendance()
+    {
+        await GetAttSumm();
+        // ...load attendance records as needed...
+        if (string.IsNullOrEmpty(selectedMonth) || string.IsNullOrEmpty(empCode))
+            return;
+
+        AttendanceRecords = await DbCntx.GetAttendanceRecordsAsync(selectedMonth, empCode,1);
+    }
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Present" => "bg-success",
+            "Absent" => "bg-danger",
+            "Leave" => "bg-info", // Assuming "Lv" for Leave
+            "WkOff" => "bg-warning", // Assuming "Wk" for WeekOff
+            "Holiday" => "bg-primary", // Assuming "Hol" for Holiday
+            "HL" => "bg-warning", // Half Leave, use warning or distinct color
+            "Sp" => "bg-secondary", // Single Punch, use secondary or distinct color
+            _ => "bg-secondary" // Default color for unknown status
+        };
+    }
+
+
+}

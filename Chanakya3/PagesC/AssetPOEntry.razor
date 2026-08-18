@@ -1,0 +1,957 @@
+﻿@page "/assetpo-entry"
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Linq
+@using System.IO
+@using System
+@inject Chanakya3.Data.DbCntxAss DbCntxAss
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@inject IWebHostEnvironment Env
+@inject IConfiguration Configuration
+@layout HomeLayout
+
+<h3>@(isView ? "View Purchase Order" : isEdit ? "Edit Purchase Order" : "New Purchase Order")</h3>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <EditForm Model="po" OnValidSubmit="SavePo">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="row mb-2">
+                <div class="col-md-2">
+                    <label>PO Number</label>
+                    <div class="form-control-plaintext">@po.PONumber</div>
+                </div>
+                <div class="col-md-2">
+                    <label>Date</label>
+                    <div class="form-control-plaintext">@po.PODate.ToString("dd-MM-yyyy")</div>
+                </div>
+                <div class="col-md-4">
+                    <label>Vendor</label>
+                    @if (!isEdit)
+                    {
+                        <InputSelect class="form-control"
+                                     Value="po.VID"
+                                     ValueChanged="@((int v) => OnVendorChanged(v))"
+                                     ValueExpression="@(() => po.VID)"
+                                     disabled="@isView">
+                            <option value="0">-- Select Vendor --</option>
+                            @foreach (var v in vendors)
+                            {
+                                <option value="@v.VID">@v.VendorName</option>
+                            }
+                        </InputSelect>
+                    }
+                    else
+                    {
+                        <div class="form-control-plaintext">
+                            @vendors.FirstOrDefault(v => v.VID == po.VID)?.VendorName
+                        </div>
+                    }
+                </div>
+                <div class="col-md-4">
+                    <label>Branch</label>
+                    <InputSelect class="form-control" @bind-Value="selectedBranchId" disabled="@isView">
+                        <option value="0">-- Select Branch --</option>
+                        @foreach (var b in allowedBranches)
+                        {
+                            <option value="@b.BrId">@($"{b.BranchName} ({b.State})")</option>
+                        }
+                    </InputSelect>
+                    @if (allowedBranches == null || !allowedBranches.Any())
+                    {
+                        <div class="text-muted small mt-1">No branches available for your security.</div>
+                    }
+                </div>
+
+
+            </div>
+
+            <div class="row mb-2">
+                <div class="col-md-2">
+                    <label>Tax Type</label>
+                    <InputSelect class="form-control" @bind-Value="selectedTaxType" disabled="@isView" @onchange="(_) => Recalculate()">
+                        <option value="CGST_SGST">CGST / SGST </option>
+                        <option value="IGST">IGST </option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-3">
+                    <label>Ship To</label>
+                    <InputSelect class="form-control" @bind-Value="po.ShipmentId" disabled="@isView">
+                        <option value="0">-- Select Shipment --</option>
+                        @foreach (var s in shipments)
+                        {
+                            <option value="@s.ShipmentId">@s.CompanyName - @s.Location</option>
+                        }
+                    </InputSelect>
+                </div>
+                
+                <div class="col-md-4">
+                    <label>Quotation (Upload PDF)</label>
+                    <div>
+                        @if (!string.IsNullOrWhiteSpace(po.QuotationPdf))
+                        {
+                            <div class="mb-1">
+                                @{
+                                    // If QuotationPdf is a UNC/absolute file path, route it through FilesController.GetFile
+                                    var href = po.QuotationPdf;
+                                    if (!string.IsNullOrWhiteSpace(po.QuotationPdf))
+                                    {
+                                        // treat as UNC or absolute OS path when it starts with \\ or Path.IsPathRooted returns true
+                                        var isUncOrPath = po.QuotationPdf.StartsWith(@"\\") || Path.IsPathRooted(po.QuotationPdf);
+                                        if (isUncOrPath)
+                                        {
+                                            var encoded = Uri.EscapeDataString(po.QuotationPdf);
+                                            href = NavigationManager.BaseUri.TrimEnd('/') + $"/api/files/get?path={encoded}";
+                                        }
+                                        // else assume it's a web-relative or absolute URL already usable in the href
+                                    }
+                                }
+                                <a href="@href" target="_blank" rel="noopener noreferrer">View uploaded quotation</a>
+                            </div>
+                        }
+                        else
+                        {
+                            <InputFile OnChange="OnInputFileChange" accept="application/pdf" />
+                            @if (!string.IsNullOrEmpty(uploadError))
+                            {
+                                <div class="text-danger mt-1">@uploadError</div>
+                            }
+                            else if (selectedPdfFile != null)
+                            {
+                                <div class="text-muted mt-1">Selected: @selectedPdfFile.Name (@(selectedPdfFile.Size / 1024) KB)</div>
+                            }
+                        }
+
+                    </div>
+                </div>
+            </div>
+
+            <hr />
+
+            <h5>Items</h5>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width:40px;">#</th>
+						<th style="width:200px;">Category</th>
+                        <th>Item Description</th>
+                        <th style="width:90px;">Qty</th>
+                        <th style="width:120px;">Unit Price</th>
+                        <th style="width:120px;">GST (%)</th>
+                        <th style="width:120px;">Total</th>
+                        @if (!isView)
+                        {
+                            <th style="width:40px;"></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < items.Count; i++)
+                    {
+                        var it = items[i];
+                        var idx = i;  @* capture index to avoid closure issues *@
+                        <tr>
+                            <td>@(i + 1)</td>
+                            <td>
+                                <InputSelect class="form-control"
+                                             Value="it.ACID"
+                                             ValueChanged="(int acid) => OnCategoryChanged(idx, acid)"
+                                             ValueExpression="@(() => it.ACID)"
+                                             disabled="@isView">
+                                    <option value="0">-- Select Category --</option>
+                                    @foreach (var c in filteredAssCatList)
+                                    {
+                                        <option value="@c.ACID">@c.AssCatName</option>
+                                    }
+                                </InputSelect>
+                            </td>
+                            <td>
+                                <InputText class="form-control" @bind-Value="it.ItemDescription" disabled="@isView" />
+                            </td>
+                            <td>
+                                <InputNumber class="form-control" @bind-Value="it.Quantity" @onchange="(_) => Recalculate()" disabled="@isView" />
+                            </td>
+                            <td>
+                                <InputNumber class="form-control" @bind-Value="it.UnitPrice" @onchange="(_) => Recalculate()" disabled="@isView" />
+                            </td>
+                            <td>
+                                <InputSelect class="form-control" @bind-Value="it.GST" @onchange="(_) => Recalculate()" disabled="@isView">
+                                    @foreach (var g in gstOptions)
+                                    {
+                                        <option value="@g">@g</option>
+                                    }
+                                </InputSelect>
+                            </td>
+                            <td class="text-end">@FormatMoney(ItemLineTotal(it))</td>
+                            @if (!isView)
+                            {
+                                <td>
+                                    <button class="btn btn-sm btn-danger" type="button" @onclick="() => RemoveItem(idx)">x</button>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <div class="mb-2">
+                @if (!isView)
+                {
+                    <button class="btn btn-sm btn-secondary" type="button" @onclick="AddItem">Add Item</button>
+                }
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <label>PO Payment Terms</label>
+                    <InputText class="form-control"
+                               @bind-Value="po.PaymentTerms"
+                               disabled="@isView"
+                               placeholder="Enter payment terms"
+                               @oninput="e => po.PaymentTerms = ((ChangeEventArgs)e).Value?.ToString() ?? string.Empty" />
+
+                    <label>PO Terms (Select)</label>
+                    @if (termsList != null)
+                    {
+                        @foreach (var term in termsList)
+                        {
+                            <div>
+                                <input type="checkbox"
+                                       @bind="term.IsChecked"
+                                       disabled="@isView" />
+                                <span>@term.Term</span>
+                            </div>
+                        }
+                    }
+                </div>
+
+                <div class="col-md-6">
+                    <table class="table table-borderless">
+                        <tr>
+                            <td>Subtotal</td>
+                            <td class="text-end">@FormatMoney(SubTotal)</td>
+                        </tr>
+                        <tr>
+                            <td>GST Total</td>
+                            <td class="text-end">@FormatMoney(GstTotal)</td>
+                        </tr>
+                        <tr>
+                            <td>CGST</td>
+                            <td class="text-end">@FormatMoney(CGST)</td>
+                        </tr>
+                        <tr>
+                            <td>SGST</td>
+                            <td class="text-end">@FormatMoney(SGST)</td>
+                        </tr>
+                        <tr>
+                            <td>IGST</td>
+                            <td class="text-end">@FormatMoney(IGST)</td>
+                        </tr>
+                        <tr class="table-active">
+                            <td><strong>Grand Total</strong></td>
+                            <td class="text-end"><strong>@FormatMoney(GrandTotal)</strong></td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <div class="row">
+                @if (!isView)
+                {
+                    @* @if (CanApprove)
+                    {
+                        <div class="col-md-2">
+                            <label class="form-check-label" for="approveCheck" style="font-weight:bold; color: royalblue; vertical-align: middle;">&nbsp;&nbsp; Approve &nbsp;&nbsp;</label>
+                            <input class="form-check-input" type="checkbox" id="approveCheck" @bind="approveChecked" />
+                        </div>
+                    } *@
+                    <div class="col-md-3">
+                        <button class="btn btn-primary" type="submit">Save</button>
+                        <button class="btn btn-secondary ms-2" type="button" @onclick="Cancel">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="col-md-3">
+                        @if (CanApprove && string.IsNullOrWhiteSpace(po.ApprovedBy))
+                        {
+                            <button class="btn btn-primary me-2" @onclick="ApprovePo">Approve</button>
+                        }
+                        <button class="btn btn-secondary" type="button" @onclick="Back">Back</button>
+                    </div>
+                }
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int? poId { get; set; }
+    [Parameter] public string? mode { get; set; }
+
+    private AssetPoMaster po = new()
+    {
+        PODate = DateTime.Now,
+        CreatedOn = DateTime.Now
+    };
+
+    // Use a view-model for UI items that works with categories (ACID)
+    private class PoItemVm
+    {
+        public int ACID { get; set; }
+        public int AID { get; set; } // will be filled at save-time via EnsureAssetForCategory
+        public string ItemDescription { get; set; } = string.Empty;
+        public int Quantity { get; set; } = 1;
+        public decimal UnitPrice { get; set; } = 0m;
+        public int GST { get; set; } = 0;
+    }
+
+    private List<PoItemVm> items = new();
+    private List<assVendor> vendors = new();
+    private List<ShipmentMast> shipments = new();
+    private readonly int[] gstOptions = new[] { 0, 5, 18, 40 };
+    private bool isEdit = false;
+    private bool isView = false;
+    private string empCode = "";
+    private string empName = "";
+    private bool _initializedFromJs = false;
+    private List<PoTermOption> termsList = new();
+    private List<assMast> assMastList = new();
+
+    // Category lists
+    private List<assCat> AssCats = new();
+    private List<assCat> filteredAssCatList = new();
+    private List<string> selectedVendorAssTys = new();
+
+    // Branch/security
+    private List<Branch> allowedBranches = new();
+    private int selectedBranchId = 0;
+
+    // Tax type: "CGST_SGST" or "IGST"
+    private string selectedTaxType = "CGST_SGST";
+
+    // optional return URL to navigate back to caller (defaults to /assetpo)
+    private string? returnUrl;
+
+    // PDF upload state
+    private IBrowserFile? selectedPdfFile;
+    private string? uploadError;
+    private const long MaxFileSize = 10 * 1024 * 1024; // 10 MB
+    private bool CanApprove = false;
+	private bool approveChecked = false;
+
+    // Filtered list of assMast for the current vendor (still used in other places if needed)
+    private List<assMast> filteredAssMastList = new();
+
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_initializedFromJs)
+        {
+            try
+            {
+                empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+                empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+
+                // Only set CreatedBy from current user when creating a NEW PO.
+                // This prevents overwriting the original creator when viewing/editing existing POs.
+                if (!string.IsNullOrEmpty(empName) && (po == null || po.POId == 0 || string.IsNullOrWhiteSpace(po.CreatedBy)))
+                    po.CreatedBy = empName;
+            }
+            catch
+            {
+                // when prerendering or JS unavailable, ignore
+            }
+
+            _initializedFromJs = true;
+
+
+            // If editing existing PO, ensure dropdown reflects saved value
+            if (po != null && po.POId != 0)
+            {
+                selectedBranchId = po.BrId;
+                // try to infer tax type from saved values
+                selectedTaxType = po.IGST > 0m ? "IGST" : "CGST_SGST";
+            }
+
+            StateHasChanged();
+        }
+    }
+    private List<string> employeeAssTys = new();
+    // Call this when vendor changes or PO is loaded for edit
+    private void OnVendorChanged(int newVid)
+    {
+        po.VID = newVid;
+        int vendorId = po.VID;
+        var vendor = vendors.FirstOrDefault(v => v.VID == vendorId);
+        selectedVendorAssTys = new List<string>();
+
+        if (vendor != null && !string.IsNullOrWhiteSpace(vendor.AssTys))
+            selectedVendorAssTys = vendor.AssTys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+        // Filter categories (assCat) where AssTy is in selectedVendorAssTys
+        filteredAssCatList = AssCats
+            .Where(c => !string.IsNullOrWhiteSpace(c.AssTy) && selectedVendorAssTys.Contains(c.AssTy))
+            .ToList();
+
+        StateHasChanged();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Get logged-in EmpCode from localStorage
+        empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+        if (!string.IsNullOrEmpty(empName) && po.POId == 0)
+            po.CreatedBy = empName;
+
+        // Load allowed branches as soon as empCode is available
+        await LoadAllowedBranchesAsync();
+
+         // Get employee's AssTys as comma-delimited string, break into list
+        var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == empCode);
+
+        if (emp != null && !string.IsNullOrWhiteSpace(emp.AssTys))
+            employeeAssTys = emp.AssTys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+        // Get all vendors
+        var allVendors = await DbCntxAss.AssVendor.OrderBy(v => v.VendorName).ToListAsync();
+
+        // Filter vendors: at least one AssTys in vendor matches employeeAssTys
+        vendors = allVendors
+            .Where(v =>
+                !string.IsNullOrWhiteSpace(v.AssTys) &&
+                v.AssTys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Any(ty => employeeAssTys.Contains(ty)))
+            .ToList();
+
+        shipments = await DbCntxAss.ShipmentMast.OrderBy(s => s.CompanyName).ToListAsync();
+
+        // If editing or viewing an existing PO
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        // capture optional returnUrl if caller specified it
+        var r = query.Get("returnUrl");
+        if (!string.IsNullOrWhiteSpace(r))
+        {
+            // query.Get returns decoded value, so safe to use directly
+            returnUrl = r;
+        }
+
+        if (int.TryParse(query.Get("poId"), out var id))
+        {
+            isEdit = string.Equals(query.Get("mode"), "edit", StringComparison.OrdinalIgnoreCase);
+            isView = string.Equals(query.Get("mode"), "view", StringComparison.OrdinalIgnoreCase);
+
+            var existing = await DbCntxAss.AssetPoMaster
+                .Include(p => p.Items)
+                .Include(p => p.Vendor)
+                .Include(p => p.Shipment)
+                .FirstOrDefaultAsync(p => p.POId == id);
+
+            if (existing != null)
+            {
+                po = existing;
+                // map existing AssetPoItem -> PoItemVm for UI
+                items = existing.Items?.Select(i => new PoItemVm
+                {
+                    ACID = 0, // unknown category; we will attempt to infer from assMast if possible
+                    AID = i.AID,
+                    ItemDescription = i.ItemDescription ?? string.Empty,
+                    Quantity = i.Quantity,
+                    UnitPrice = i.UnitPrice,
+                    GST = i.GST
+                }).ToList() ?? new List<PoItemVm>();
+
+                // try to infer ACID for each item from assMast list later after assMastList load
+                selectedBranchId = po.BrId;
+                selectedTaxType = po.IGST > 0m ? "IGST" : "CGST_SGST";
+            }
+        }
+        else
+        {
+            // New PO: ensure PODate is current and generate/display next PO number
+            po.PODate = DateTime.Now;
+            if (string.IsNullOrWhiteSpace(po.PONumber))
+            {
+                po.PONumber = await GenerateNextPONumberAsync();
+            }
+        }
+
+        // Load PO Terms from DB
+        termsList = await DbCntxAss.AssetPoTerms
+            .OrderBy(t => t.Term)
+            .Select(t => new PoTermOption { Id = t.Id, Term = t.Term ?? "" })
+            .ToListAsync();
+
+        // Load categories (assCat) and all assMast
+        AssCats = await DbCntxAss.AssCat.OrderBy(c => c.AssCatName).ToListAsync();
+        assMastList = await DbCntxAss.AssMast
+            .Include(a => a.AssCatName)
+            .OrderBy(a => a.AssetName)
+            .ToListAsync();
+
+        // default filtered categories to all categories that match employeeAssTys
+        filteredAssCatList = AssCats.Where(c => employeeAssTys.Contains(c.AssTy)).ToList();
+
+        // If PO had existing items and we loaded assMast, try to infer category for them
+        foreach (var vm in items)
+        {
+            if (vm.ACID == 0 && vm.AID > 0)
+            {
+                var mast = assMastList.FirstOrDefault(a => a.AID == vm.AID);
+                if (mast != null)
+                {
+                    vm.ACID = mast.ACID;
+                }
+            }
+        }
+
+        // Set default PaymentTerms if new
+        if (po.POId == 0 && string.IsNullOrWhiteSpace(po.PaymentTerms))
+            po.PaymentTerms = "50% Advance and 50% after completion";
+
+        // If editing, check terms as per saved data
+        if (!string.IsNullOrWhiteSpace(po.TermsCond))
+        {
+            var checkedTerms = po.TermsCond.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var t in termsList)
+                t.IsChecked = checkedTerms.Contains(t.Term);
+        }
+
+        // If no items present, start with one (only for new/edit)
+        if (!items.Any() && !isView)
+        {
+            AddItem();
+        }
+    }
+
+    private class PoTermOption
+    {
+        public int Id { get; set; }
+        public string Term { get; set; } = "";
+        public bool IsChecked { get; set; }
+    }
+
+    private async Task LoadAllowedBranchesAsync()
+    {
+        try
+        {
+            allowedBranches.Clear();
+
+            if (string.IsNullOrWhiteSpace(empCode))
+                return;
+
+            var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == empCode);
+            if (emp == null)
+                return;
+
+            var secs = await DbCntx.Securities.AsNoTracking()
+                .Where(s => s.EmpId == emp.EmpId && (s.SecId == 16 || s.SecId == 40))
+                .ToListAsync();
+
+            //Check SecId == 40 to set CanApprove
+            if (secs != null && secs.Any(s => s.SecId == 40))
+            {
+				CanApprove = true;
+            }
+
+            // if no security entries or Enterprise flag present => allow all (subject to same filters other pages use)
+            if (secs == null || secs.Count == 0 || secs.Any(s => s.Entprise))
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "You do not have permissions");
+                NavigationManager.NavigateTo("Home");
+                return;
+            }
+            else
+            {
+                var allowedIds = secs
+                    .Where(s => !string.IsNullOrWhiteSpace(s.Brids))
+                    .SelectMany(s => s.Brids.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    .Select(t => { int.TryParse(t, out var v); return v; })
+                    .Where(v => v > 0)
+                    .Distinct()
+                    .ToList();
+
+                if (allowedIds.Count == 0)
+                {
+                    // user has no explicit branches
+                    return;
+                }
+
+                allowedBranches = await DbCntx.branch.AsNoTracking()
+                    .Where(b => !b.discon && b.BranchType != "X" && allowedIds.Contains(b.BrId))
+                    .OrderBy(b => b.State).ThenBy(b => b.BranchName)
+                    .ToListAsync();
+            }
+
+            // choose sensible default if nothing selected yet
+            if (selectedBranchId == 0 && allowedBranches.Any())
+            {
+                // prefer the PO's saved value if any
+                if (po != null && po.POId != 0 && po.BrId != 0 && allowedBranches.Any(b => b.BrId == po.BrId))
+                {
+                    selectedBranchId = po.BrId;
+                }
+                else
+                {
+                    selectedBranchId = allowedBranches.First().BrId;
+                }
+            }
+        }
+        catch
+        {
+            // ignore UI-breaking errors (log if desired)
+        }
+    }
+
+    private async Task<string> GenerateNextPONumberAsync()
+    {
+        var lastPONumber = await DbCntxAss.AssetPoMaster
+            .OrderByDescending(p => p.POId)
+            .Select(p => p.PONumber)
+            .FirstOrDefaultAsync();
+
+        int nextNum;
+        if (!string.IsNullOrWhiteSpace(lastPONumber))
+        {
+            var digits = new string(lastPONumber.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray());
+            if (int.TryParse(digits, out var parsed))
+            {
+                nextNum = parsed + 1;
+            }
+            else
+            {
+                nextNum = (await DbCntxAss.AssetPoMaster.MaxAsync(p => (int?)p.POId) ?? 0) + 1;
+            }
+        }
+        else
+        {
+            nextNum = (await DbCntxAss.AssetPoMaster.MaxAsync(p => (int?)p.POId) ?? 0) + 1;
+        }
+
+        return $"{nextNum}";
+    }
+
+    private void AddItem()
+    {
+        items.Add(new PoItemVm { Quantity = 1, UnitPrice = 0m, GST = 0 });
+        Recalculate();
+    }
+
+    private void RemoveItem(int index)
+    {
+        if (index >= 0 && index < items.Count)
+        {
+            items.RemoveAt(index);
+            Recalculate();
+        }
+    }
+
+    private decimal ItemLineTotal(PoItemVm it)
+    {
+        if (it == null) return 0m;
+        var baseAmt = it.Quantity * it.UnitPrice;
+        var gstAmt = baseAmt * (it.GST / 100m);
+        return baseAmt + gstAmt;
+    }
+
+    private decimal SubTotal => items.Sum(i => i.Quantity * i.UnitPrice);
+    private decimal GstTotal => items.Sum(i => (i.Quantity * i.UnitPrice) * (i.GST / 100m));
+
+    // Tax distribution depends on selectedTaxType
+    private decimal CGST => selectedTaxType == "IGST" ? 0m : Math.Round(GstTotal / 2m, 2);
+    private decimal SGST => selectedTaxType == "IGST" ? 0m : Math.Round(GstTotal / 2m, 2);
+    private decimal IGST => selectedTaxType == "IGST" ? Math.Round(GstTotal, 2) : 0m;
+
+    private decimal GrandTotal => Math.Round(SubTotal + GstTotal, 2);
+
+    private void Recalculate()
+    {
+        StateHasChanged();
+    }
+
+    private string FormatMoney(decimal value) => value.ToString("N2");
+
+    private async Task OnInputFileChange(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        selectedPdfFile = null;
+
+        var file = e.File;
+        if (file == null)
+        {
+            uploadError = "No file selected.";
+            return;
+        }
+
+        if (!string.Equals(file.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+            && !file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            uploadError = "Only PDF files are allowed.";
+            return;
+        }
+
+        if (file.Size > MaxFileSize)
+        {
+            uploadError = $"File too large. Max allowed size is {MaxFileSize / (1024 * 1024)} MB.";
+            return;
+        }
+
+        selectedPdfFile = file;
+
+        // Get BaseUNC from appsettings and combine with PODocs
+        var baseUNC = Configuration["BaseUNC"];
+        if (string.IsNullOrWhiteSpace(baseUNC))
+        {
+            uploadError = "File storage path not configured.";
+            return;
+        }
+        var poDocsPath = Path.Combine(baseUNC, "PODocs");
+        Directory.CreateDirectory(poDocsPath);
+
+        var safeName = $"po_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N").Substring(0, 8)}.pdf";
+        var filePath = Path.Combine(poDocsPath, safeName);
+
+        try
+        {
+            await using var fs = File.Create(filePath);
+            await using var stream = file.OpenReadStream(MaxFileSize);
+            await stream.CopyToAsync(fs);
+        }
+        catch (Exception ex)
+        {
+            uploadError = $"File upload failed: {ex.Message}";
+            return;
+        }
+
+        // Optionally, store the UNC path or relative path for later use
+        po.QuotationPdf = filePath;
+
+        StateHasChanged();
+    }
+    private void OnCategoryChanged(int idx, int acid)
+    {
+        if (idx < 0 || idx >= items.Count)
+            return;
+
+        if (acid > 0)
+        {
+            var selected = AssCats.FirstOrDefault(a => a.ACID == acid);
+            if (selected != null)
+            {
+                items[idx].ACID = selected.ACID;
+                items[idx].ItemDescription = selected.AssCatName;
+            }
+        }
+        else
+        {
+            items[idx].ACID = 0;
+            items[idx].ItemDescription = "";
+        }
+        StateHasChanged();
+    }
+    private async Task SavePo()
+    {
+        if (isView) // guard against accidental submit in view mode
+            return;
+
+        // --- VALIDATION START ---
+        var validationErrors = new List<string>();
+
+        // 1. Vendor, Branch, Shipment selected
+        if (po.VID == 0)
+            validationErrors.Add("Please select a Vendor.");
+        if (selectedBranchId == 0)
+            validationErrors.Add("Please select a Branch.");
+        if (po.ShipmentId == 0)
+            validationErrors.Add("Please select a Shipment.");
+
+        // 2. At least one item entered
+        if (items == null || !items.Any())
+            validationErrors.Add("At least one item must be entered.");
+
+        if (termsList == null || !termsList.Any(t => t.IsChecked))
+            validationErrors.Add("Please select at least one PO Term.");
+
+        // 3. All items: positive Qty, Rate, GST selected and a category chosen
+        foreach (var (item, idx) in items.Select((it, i) => (it, i)))
+        {
+            if (item.ACID == 0)
+                validationErrors.Add($"Item #{idx + 1}: Please select a Category.");
+            if (item.Quantity <= 0)
+                validationErrors.Add($"Item #{idx + 1}: Quantity must be greater than zero.");
+            if (item.UnitPrice <= 0)
+                validationErrors.Add($"Item #{idx + 1}: Unit Price must be greater than zero.");
+            // if (item.GST <= 0)
+            //     validationErrors.Add($"Item #{idx + 1}: GST must be selected and greater than zero.");
+        }
+
+        if (validationErrors.Any())
+        {
+            // Show all errors in a single alert
+            await JSRuntime.InvokeVoidAsync("alert", string.Join("\n", validationErrors));
+            return;
+        }
+        // --- VALIDATION END ---
+
+        // persist branch selection
+        po.BrId = selectedBranchId;
+
+        // persist calculated taxes according to selected tax type
+        po.SubTotal = SubTotal;
+        po.CGST = CGST;
+        po.SGST = SGST;
+        po.IGST = IGST;
+        po.GrandTotal = GrandTotal;
+        // only set CreatedOn when creating a new PO — preserve original CreatedOn when editing
+        if (po.POId == 0)
+            po.CreatedOn = DateTime.Now;
+        po.TermsCond = string.Join('|', termsList.Where(t => t.IsChecked).Select(t => t.Term));
+
+        if (approveChecked && CanApprove && !isView)
+        {
+            po.ApprovedBy = empCode;
+            po.ApprovedOn = DateTime.Now;
+        }
+
+        await using var tx = await DbCntxAss.Database.BeginTransactionAsync();
+        try
+        {
+            if (po.POId == 0)
+            {
+                // For new PO: set PODate to now and ensure PONumber exists
+                po.PODate = DateTime.Now;
+
+                if (string.IsNullOrWhiteSpace(po.PONumber))
+                {
+                    po.PONumber = await GenerateNextPONumberAsync();
+                }
+
+                DbCntxAss.AssetPoMaster.Add(po);
+                await DbCntxAss.SaveChangesAsync();
+            }
+            else
+            {
+                // update master
+                DbCntxAss.AssetPoMaster.Update(po);
+                await DbCntxAss.SaveChangesAsync();
+
+                // remove existing items for simplicity, then re-add (or implement smarter sync)
+                var existingItems = DbCntxAss.AssetPoItem.Where(i => i.POId == po.POId);
+                DbCntxAss.AssetPoItem.RemoveRange(existingItems);
+                await DbCntxAss.SaveChangesAsync();
+            }
+
+            foreach (var vm in items)
+            {
+                if (string.IsNullOrWhiteSpace(vm.ItemDescription))
+                    continue; // skip blank lines
+
+                // Ensure EF treats this as a new row: create a new AssetPoItem entity and set AID via EnsureAssetForCategory
+                var dbItem = new AssetPoItem
+                {
+                    POItemId = 0,
+                    POId = po.POId,
+                    ItemDescription = vm.ItemDescription,
+                    Quantity = vm.Quantity,
+                    UnitPrice = vm.UnitPrice,
+                    GST = vm.GST,
+                    ItemTotal = Math.Round(ItemLineTotal(vm), 2)
+                };
+
+                // ensure AID exists for FK; this will create a minimal assMast if needed
+                dbItem.AID = await EnsureAssetForCategory(vm.ACID);
+
+                DbCntxAss.AssetPoItem.Add(dbItem);
+            }
+
+            await DbCntxAss.SaveChangesAsync();
+
+            await tx.CommitAsync();
+
+            // Navigate back to caller if provided, otherwise default to /assetpo
+            NavigationManager.NavigateTo(returnUrl ?? "/assetpo");
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+    }
+
+    private void Cancel()
+    {
+        NavigationManager.NavigateTo(returnUrl ?? "/assetpo");
+    }
+
+    private void Back()
+    {
+        NavigationManager.NavigateTo(returnUrl ?? "/assetpo");
+    }
+
+    // Approve PO from view mode without changing CreatedBy or CreatedOn
+    private async Task ApprovePo()
+    {
+        if (!CanApprove)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "You are not authorized to approve this PO.");
+            return;
+        }
+
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Approve this Purchase Order?");
+        if (!confirmed)
+            return;
+
+        try
+        {
+            po.ApprovedBy = empCode;
+            po.ApprovedOn = DateTime.Now;
+
+            DbCntxAss.AssetPoMaster.Update(po);
+            await DbCntxAss.SaveChangesAsync();
+
+            await JSRuntime.InvokeVoidAsync("alert", "Purchase Order approved.");
+            NavigationManager.NavigateTo(returnUrl ?? "/assetpo");
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Approval failed: {ex.Message}");
+        }
+    }
+
+    // Ensure there's an assMast record for ACID so FK AID can point to it.
+    private async Task<int> EnsureAssetForCategory(int acid)
+    {
+        // Try to find an existing assMast for this category
+        var existing = await DbCntxAss.AssMast.FirstOrDefaultAsync(a => a.ACID == acid);
+        if (existing != null)
+            return existing.AID;
+
+        // Get category name for a sensible AssetName fallback
+        var cat = AssCats.FirstOrDefault(c => c.ACID == acid)
+                  ?? await DbCntxAss.AssCat.FindAsync(acid);
+
+        var assetName = cat?.AssCatName ?? $"Category-{acid}";
+
+        // Create a minimal assMast record so FK constraint is satisfied.
+        var newAsset = new assMast
+        {
+            ACID = acid,
+            AssetName = assetName,
+            InsBy = po.CreatedBy ?? empName ?? "system",
+            InsDt = DateTime.Now,
+            GST = 0
+        };
+
+        DbCntxAss.AssMast.Add(newAsset);
+        await DbCntxAss.SaveChangesAsync();
+
+        return newAsset.AID;
+    }
+}

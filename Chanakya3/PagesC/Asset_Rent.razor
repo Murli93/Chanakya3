@@ -1,0 +1,615 @@
+﻿@page "/assetrent"
+@using Chanakya3.Data
+@layout HomeLayout
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DbCntxAss DbCntxAss
+@inject IHttpContextAccessor HttpContextAccessor
+
+
+@if (showRentForm)
+{
+    <h3 class="mb-4">@((isEditingRent ? "Edit Asset Rent Entry" : "Asset Rent Entry"))</h3>
+
+    <EditForm Model="@head" OnValidSubmit="SaveRentForm">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <!-- AssHead Section -->
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <label>Asset Type</label>
+                <InputSelect class="form-control" @bind-Value="selectedAssTy">
+                    <option value="">-- Select Type --</option>
+                    @foreach (var t in assetTypes)
+                    {
+                        <option value="@t">@GetFullForm(t)</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-4">
+                <label>Vendor</label>
+                <InputSelect class="form-control" @bind-Value="head.VID">
+                    <option value="">-- Select Vendor --</option>
+                    @foreach (var v in vendors)
+                    {
+                        <option value="@v.VID">@v.VendorName</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">Transaction Type</label>
+                <InputSelect class="form-control" @bind-Value="head.TType">
+                    <option value="">-- Select Type --</option>
+                    <option value="IN">IN (Rent Asset)</option>
+                    <option value="OUT">OUT (Return Asset)</option>
+                </InputSelect>
+            </div>
+
+
+            <div class="col-md-3">
+                <label>Branch</label>
+                <InputSelect class="form-control" @bind-Value="head.BrId">
+                    <option value="">-- Select Branch --</option>
+                    @foreach (var b in branches)
+                    {
+                        <option value="@b.BrId">@b.BranchName</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="col-md-2">
+                <label>Billing Day</label>
+                <InputNumber class="form-control" @bind-Value="head.BillingDay" min="1" max="31" required />
+            </div>
+        </div>
+
+        <!-- Item Entry Table -->
+        <h5 class="mt-4">Items</h5>
+        <table class="table table-bordered">
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Rent/Month</th>
+                    <th>IDN</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (int i = 0; i < itemList.Count; i++)
+                {
+                    <tr>
+                        <td>
+                            @{
+                                var cat = categories.FirstOrDefault(c => c.ACID == itemList[i].ACID);
+                            }
+                            @cat?.AssCatName
+                        </td>
+                        <td>@itemList[i].RecrRate</td>
+                        <td>@itemList[i].IDN</td>
+                    </tr>
+                }
+                <tr>
+                    <td>
+                        <InputSelect class="form-control" @bind-Value="item.ACID">
+                            <option value="0">-- Select Category --</option>
+                            @foreach (var c in AssetDDLs)
+                            {
+                                <option value="@c.ACID">@c.DisplayName</option>
+                            }
+                        </InputSelect>
+                    </td>
+                    <td><InputNumber class="form-control" @bind-Value="item.RecrRate" /></td>
+                    <td><InputText class="form-control" @bind-Value="item.IDN" /></td>
+                    <td>
+                        @if (editIndex == -1)
+                        {
+                            <button class="btn btn-success btn-sm" type="button" @onclick="AddItem">Add</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-warning btn-sm" type="button" @onclick="UpdateItem">Update</button>
+                        }
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="button" class="btn btn-secondary ms-2" @onclick="HideRentForm">Cancel</button>
+    </EditForm>
+}
+else
+{
+    <div class="mb-3">
+        <button class="btn btn-primary" @onclick="ShowRentForm">Add New Rent Entry</button>
+    </div>
+
+    <hr />
+
+    @if (rentList?.Any() == true)
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Transaction Type</th>
+                    <th>Vendor</th>
+                    <th>Branch</th>
+                    <th>Inserted By</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var rent in rentList)
+                {
+                    <tr>
+                        <td>@(rent.InsertedOn?.ToString("dd-MM-yyyy") ?? "")</td>
+                        <td>@rent.TType</td>
+                        <td>@vendors.FirstOrDefault(v => v.VID == rent.VID)?.VendorName</td>
+                        <td>@branches.FirstOrDefault(b => b.BrId == rent.BrId)?.BranchName</td>
+                        <td>@rent.InsertedBY</td>
+                        <td>
+                            <button class="btn btn-sm btn-info" @onclick="() => ToggleRentItems(rent.RID)">Items</button>
+                            <button class="btn btn-sm btn-warning ms-1" @onclick="() => EditRentEntry(rent)">Edit</button>
+                        </td>
+                    </tr>
+                    @if (expandedRentId == rent.RID)
+                    {
+                        <tr>
+                            <td colspan="6">
+                                <b>Rented Items:</b>
+                                @if (expandedRentItems.Any())
+                                {
+                                    <table class="table table-bordered table-sm mt-2">
+                                        <thead>
+                                            <tr>
+                                                <th>Category</th>
+                                                <th>Rent/Month</th>
+                                                <th>IDN</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var item in expandedRentItems)
+                                            {
+                                                var cat = categories.FirstOrDefault(c => c.ACID == item.ACID);
+                                                <tr>
+                                                    <td>@cat?.AssCatName</td>
+                                                    <td>@item.RecrRate</td>
+                                                    <td>@item.IDN</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                                else
+                                {
+                                    <span>No items found.</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div class="alert alert-info">No rented assets found.</div>
+    }
+}
+
+@code {
+    private assRentHead head = new();
+    private assRent item = new() {Qty = 1};
+    private List<assRent> itemList = new();
+    private List<assVendor> vendors = new();
+    // we no longer use assMast directly for UI; load categories instead
+    private List<assCat> categories = new();
+    private List<AssetDDL> AssetDDLs = new();
+    private List<Branch> branches = new();
+    private int editIndex = -1;
+    private bool _jsInitialized = false;
+
+    private List<string> assetTypes = new() { "IT", "FR", "SRC", "LC" };
+
+    // New flag for form visibility
+    private bool showRentForm = false;
+    private List<int> allowedBranchIds = new();
+
+    // Map short codes to human-friendly full form labels.
+    private readonly Dictionary<string, string> assetTypeFullForms = new()
+    {
+        ["IT"] = "Information Technology(IT)",
+        ["FR"] = "Furniture(FR)",
+        ["SRC"] = "Services(SRC)",
+        ["LC"] = "Licencse(LC)",
+        ["STA"] = "Stationery & Consumable (STA)",
+        ["HK"] = "House Keeping (HK)",
+        ["RM"] = "Repair & Maintenance (RM)"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Do not call JSRuntime here. Load server-side data that does not depend on localStorage.
+        vendors = await DbCntxAss.AssVendor.ToListAsync();
+
+        // load categories (assCat) and prepare DDL
+        categories = await DbCntxAss.AssCat.ToListAsync();
+        AssetDDLs = categories.Select(c => new AssetDDL { ACID = c.ACID, DisplayName = c.AssCatName }).ToList();
+
+        rentList = await DbCntxAss.AssRentHead
+            .OrderByDescending(h => h.InsertedOn)
+            .ToListAsync();
+
+        head.InsertedOn = DateTime.Now;
+        head.BillingDay = DateTime.Today.Day;
+        editIndex = -1;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_jsInitialized)
+        {
+            // Client-only: read localStorage
+            var empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+            var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+
+            head.InsertedBY = empName ?? head.InsertedBY ?? "system";
+            head.InsertedOn = DateTime.Now;
+            head.BillingDay = DateTime.Today.Day;
+
+            if (!string.IsNullOrEmpty(empCode))
+            {
+                await LoadAllowedBranchesForEmpAsync(empCode);
+            }
+
+            _jsInitialized = true;
+            StateHasChanged();
+        }
+    }
+
+    private string? _selectedAssTy = null;
+    private string selectedAssTy
+    {
+        get => _selectedAssTy;
+        set
+        {
+            if (_selectedAssTy != value)
+            {
+                _selectedAssTy = value;
+                OnAssetTypeChanged(value);
+            }
+        }
+    }
+
+    private void OnAssetTypeChanged(string assTy)
+    {
+        if (!string.IsNullOrEmpty(assTy))
+        {
+            AssetDDLs = categories
+                .Where(c => string.Equals(c.AssTy, assTy, StringComparison.OrdinalIgnoreCase))
+                .Select(c => new AssetDDL { ACID = c.ACID, DisplayName = c.AssCatName })
+                .ToList();
+        }
+        else
+        {
+            AssetDDLs = categories.Select(c => new AssetDDL { ACID = c.ACID, DisplayName = c.AssCatName }).ToList();
+        }
+        StateHasChanged();
+    }
+
+    private void AddItem()
+    {
+        // ensure ACID present
+        if (item.ACID == 0)
+        {
+            // ignore or show alert; keep simple console log
+            Console.WriteLine("Category required");
+            return;
+        }
+
+        // For UI listing, store ACID and keep AID for DB assignment later
+        var newItem = new assRent
+        {
+            ACID = item.ACID,
+            RecrRate = item.RecrRate,
+            IDN = item.IDN,
+            Qty = item.Qty,
+            BrId = head.BrId
+        };
+        itemList.Add(newItem);
+        item = new assRent() { Qty = 1 };
+    }
+
+    private void EditItem(int index)
+    {
+        if (index < 0 || index >= itemList.Count)
+        {
+            Console.WriteLine("Invalid Index to edit");
+            return;
+        }
+        var i = itemList[index];
+        item = new assRent
+        {
+            AID = i.AID,
+            ACID = i.ACID,
+            Qty = i.Qty,
+            RecrRate = i.RecrRate,
+            IDN = i.IDN
+        };
+        editIndex = index;
+        head.InsertedBY = head.InsertedBY ?? "system";
+        head.InsertedOn = DateTime.Now;
+    }
+
+    private void UpdateItem()
+    {
+        if (editIndex >= 0 && editIndex < itemList.Count)
+        {
+            var updated = new assRent
+            {
+                ACID = item.ACID,
+                RecrRate = item.RecrRate,
+                IDN = item.IDN,
+                Qty = item.Qty,
+                BrId = head.BrId
+            };
+            itemList[editIndex] = updated;
+            item = new assRent() { Qty = 1 };
+            editIndex = -1;
+        }
+    }
+
+    private bool isEditingRent = false;
+    private int editingRentId = 0;
+
+    private async Task EditRentEntry(assRentHead rent)
+    {
+        head = new assRentHead
+        {
+            RID = rent.RID,
+            VID = rent.VID,
+            TType = rent.TType,
+            BrId = rent.BrId,
+            BillingDay = rent.BillingDay,
+            InsertedBY = rent.InsertedBY,
+            InsertedOn = rent.InsertedOn
+        };
+        editingRentId = rent.RID;
+        isEditingRent = true;
+        showRentForm = true;
+
+        // load items; we'll map loaded items into UI model including ACID (we added ACID column to assRent)
+        itemList = await DbCntxAss.AssRent.Where(x => x.RID == rent.RID).ToListAsync();
+        StateHasChanged();
+    }
+
+    // Ensure there's an assMast record for ACID so FK AID can point to it.
+    private async Task<int> EnsureAssetForCategory(int acid)
+    {
+        // Try to find an existing assMast for this category
+        var existing = await DbCntxAss.AssMast.FirstOrDefaultAsync(a => a.ACID == acid);
+        if (existing != null)
+            return existing.AID;
+
+        // Get category name for a sensible AssetName fallback
+        var cat = categories.FirstOrDefault(c => c.ACID == acid)
+                  ?? await DbCntxAss.AssCat.FindAsync(acid);
+
+        var assetName = cat?.AssCatName ?? $"Category-{acid}";
+
+        // Create a minimal assMast record so FK constraint is satisfied.
+        var newAsset = new assMast
+        {
+            ACID = acid,
+            AssetName = assetName,
+            InsBy = head.InsertedBY ?? "system",
+            InsDt = DateTime.Now
+        };
+
+        DbCntxAss.AssMast.Add(newAsset);
+        await DbCntxAss.SaveChangesAsync();
+
+        return newAsset.AID;
+    }
+
+    private async Task SaveRentForm()
+    {
+        if (isEditingRent && editingRentId > 0)
+        {
+            var existingHead = await DbCntxAss.AssRentHead.FindAsync(editingRentId);
+            if (existingHead != null)
+            {
+                existingHead.VID = head.VID;
+                existingHead.TType = head.TType;
+                existingHead.BrId = head.BrId;
+                existingHead.BillingDay = head.BillingDay;
+                existingHead.InsertedBY = head.InsertedBY;
+                existingHead.InsertedOn = head.InsertedOn;
+                DbCntxAss.AssRentHead.Update(existingHead);
+
+                var oldItems = DbCntxAss.AssRent.Where(x => x.RID == editingRentId);
+                DbCntxAss.AssRent.RemoveRange(oldItems);
+                await DbCntxAss.SaveChangesAsync(); // ensure deletes applied before re-insert
+
+                foreach (var it in itemList)
+                {
+                    it.RID = editingRentId;
+                    it.BrId = existingHead.BrId;
+                    it.RRID = 0; // reset identity PK so DB will generate a value
+
+                    // ensure AID exists for FK
+                    it.AID = await EnsureAssetForCategory(it.ACID);
+
+                    DbCntxAss.AssRent.Add(it);
+                }
+            }
+        }
+        else
+        {
+            var newHead = new assRentHead
+            {
+                VID = head.VID,
+                TType = head.TType ?? string.Empty,
+                BrId = head.BrId,
+                BillingDay = head.BillingDay,
+                InsertedBY = head.InsertedBY ?? "system",
+                InsertedOn = DateTime.Now
+            };
+
+            DbCntxAss.AssRentHead.Add(newHead);
+            await DbCntxAss.SaveChangesAsync();
+
+            foreach (var it in itemList)
+            {
+                it.RID = newHead.RID;
+                it.BrId = newHead.BrId;
+                it.RRID = 0; // ensure identity PK is zeroed for insertion
+
+                // ensure AID exists for FK
+                it.AID = await EnsureAssetForCategory(it.ACID);
+
+                DbCntxAss.AssRent.Add(it);
+            }
+        }
+
+        await DbCntxAss.SaveChangesAsync();
+
+        rentList = await DbCntxAss.AssRentHead
+            .OrderByDescending(h => h.InsertedOn)
+            .ToListAsync();
+
+        head = new assRentHead();
+        head.InsertedBY = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName") ?? "system";
+        head.InsertedOn = DateTime.Now;
+        head.BillingDay = DateTime.Today.Day;
+        itemList.Clear();
+        item = new assRent() { Qty = 1 };
+        isEditingRent = false;
+        editingRentId = 0;
+        showRentForm = false; // Hide form after save
+        StateHasChanged();
+    }
+
+    private List<assRentHead> rentList = new();
+    private int? expandedRentId = null;
+    private List<assRent> expandedRentItems = new();
+
+    private async Task ToggleRentItems(int rid)
+    {
+        if (expandedRentId == rid)
+        {
+            expandedRentId = null;
+            expandedRentItems = new List<assRent>();
+        }
+        else
+        {
+            expandedRentItems = await DbCntxAss.AssRent
+                .AsNoTracking()
+                .Where(x => x.RID == rid)
+                .ToListAsync();
+
+            // mark this rent as expanded so the Razor conditional renders the details row
+            expandedRentId = rid;
+        }
+        StateHasChanged();
+    }
+
+    private async Task ShowRentForm()
+    {
+        head = new assRentHead
+        {
+            InsertedOn = DateTime.Now,
+            BillingDay = DateTime.Today.Day
+        };
+        itemList = new List<assRent>();
+        head.InsertedBY = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName") ?? "system";
+        item = new assRent() { Qty = 1 };
+        isEditingRent = false;
+        editingRentId = 0;
+        showRentForm = true;
+    }
+
+    private void HideRentForm()
+    {
+        showRentForm = false;
+        head = new assRentHead();
+        itemList = new List<assRent>();
+        item = new assRent() { Qty = 1 };
+        isEditingRent = false;
+        editingRentId = 0;
+    }
+
+    private async Task LoadAllowedBranchesForEmpAsync(string empCode)
+    {
+        if (string.IsNullOrEmpty(empCode))
+            return;
+
+        var emp = await DbCntx.Employees.FirstOrDefaultAsync(e => e.EmpCode == empCode);
+        if (emp == null)
+            return;
+
+        // Group SecId checks correctly.
+        var secs = await DbCntx.Securities.AsNoTracking()
+            .Where(s => s.EmpId == emp.EmpId && (s.SecId == 20 || s.SecId == 19))
+            .ToListAsync();
+
+        if (secs == null || !secs.Any())
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "You are not authorized");
+            NavigationManager.NavigateTo("Home");
+            return;
+        }
+
+        allowedBranchIds = secs
+            .SelectMany(s => (s.Brids ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => int.Parse(id)))
+            .Distinct()
+            .ToList();
+
+        // Load branches then filter.
+        var allBranches = (await DbCntx.branch.ToListAsync()).Where(b => !b.discon).ToList();
+        branches = allBranches.Where(b => allowedBranchIds.Contains(b.BrId)).ToList();
+
+        StateHasChanged();
+    }
+
+    // Return a user-friendly label for the asset type code.
+    private string GetFullForm(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+            return code ?? string.Empty;
+
+        if (assetTypeFullForms.TryGetValue(code.Trim(), out var full))
+            return full;
+
+        return code;
+    }
+
+    public class AssetDDL
+    {
+        public int ACID { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

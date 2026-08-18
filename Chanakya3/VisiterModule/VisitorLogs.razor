@@ -1,0 +1,168 @@
+﻿@page "/visitorlogs"
+@layout MainLayout
+
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+
+@inject DbCntx Db
+@inject NavigationManager NavigationManager
+
+<div class="card shadow">
+
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Visitor Logs</h5>
+        <div>
+            <button class="btn btn-light me-2"
+                    title="Refresh"
+                    @onclick="RefreshVisitors"
+                    disabled="@IsRefreshing">
+                <i class="fa-solid @(IsRefreshing ? "fa-spinner fa-spin" : "fa-rotate-right")"></i>
+            </button>   
+
+            <button class="btn btn-light"
+                    @onclick="GoToVisitorEntry">
+                <i class="fas fa-plus"></i> New Visitor
+            </button>
+        </div>
+    </div>
+
+    <div class="card-body">
+
+        <div class="row mb-3">
+
+            <div class="col-md-3">
+                <label class="form-label fw-bold">Select Date</label>
+
+                <input type="date"
+                       class="form-control"
+                       @bind="SelectedDate"
+                       min="@MinVisitDate.ToString("yyyy-MM-dd")"
+                       max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+
+            <div class="col-md-2 d-flex align-items-end">
+                <button class="btn btn-primary"
+                        @onclick="LoadVisitors">
+                    <i class="fas fa-search"></i> Search
+                </button>
+            </div>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-bordered table-striped table-hover">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>Visitor Name</th>
+                        <th>Mobile</th>
+                        <th>Company</th>
+                        <th>Category</th>
+                        <th>Employee To Meet</th>
+                        <th>Visit Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @if (Visitors.Any())
+                    {
+                        @foreach (var item in Visitors)
+                        {
+                            <tr>
+                                <td>@item.VisitorName</td>
+                                <td>@item.MobileNo</td>
+                                <td>@item.CompanyName</td>
+                                <td>@item.Category</td>
+                                <td>@item.Employee?.EmpName</td>
+                                <td>@item.VisitDate.ToString("dd-MMM-yyyy HH:mm")</td>
+                                <td>
+                                    <span class="@GetStatusClass(item.Status)">
+                                        @item.Status
+                                    </span>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center">
+                                No visitor records found.
+                            </td>
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+@code
+{
+    private List<VisitorMaster> Visitors = new();
+
+    private DateTime SelectedDate = DateTime.Today;
+    private DateTime MinVisitDate = DateTime.Today;
+
+    private bool IsRefreshing;
+
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        MinVisitDate = await Db.VisitorMaster
+            .MinAsync(x => (DateTime?)x.VisitDate) ?? DateTime.Today;
+
+        // Optional: If selected date is outside range
+        if (SelectedDate < MinVisitDate)
+            SelectedDate = MinVisitDate;
+
+        await LoadVisitors();
+    }
+
+    private async Task LoadVisitors()
+    {
+        var startDate = SelectedDate.Date;
+        var endDate = startDate.AddDays(1);
+
+        Visitors = await Db.VisitorMaster
+            .Include(x => x.Employee)
+            .Where(x => x.VisitDate >= startDate &&
+                        x.VisitDate < endDate)
+            .OrderByDescending(x => x.VisitDate)
+            .ToListAsync();
+    }
+
+    
+    private async Task RefreshVisitors()
+    {
+        IsRefreshing = true;
+
+        await LoadVisitors();
+
+        IsRefreshing = false;
+    }
+
+    private void GoToVisitorEntry()
+    {
+        NavigationManager.NavigateTo("/visitorentry");
+    }
+
+    private string GetStatusClass(string? status)
+    {
+        return status switch
+        {
+            "Approved" => "badge bg-success",
+            "Rejected" => "badge bg-danger",
+            _ => "badge bg-warning text-dark"
+        };
+    }
+}

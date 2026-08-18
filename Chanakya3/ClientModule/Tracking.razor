@@ -1,0 +1,628 @@
+﻿@page "/tracking"
+@layout ClientModule.ClientLayout
+@inject IDbContextFactory<Chanakya3.Data.DbCntxAss> DbFactory
+@inject IDbContextFactory<Chanakya3.Data.DbCntx> DbFactoryMain
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+@inject IJSRuntime JSRuntime
+@inject NavigationManager Navigation
+
+<style>
+    /* Layout: split page vertically into top/bottom (each 50% of available area).
+               Top panel is split horizontally: left 60% (employee table) + right 40% (calendar).
+               Internal containers scroll; page should not show a global scrollbar. */
+
+    :root {
+        --header-space: 64px; /* adjust if site header is taller */
+    }
+
+    /* Root for the component area (subtract small header space so top+bottom fit viewport) */
+    .tracking-root {
+        height: calc(100vh - var(--header-space));
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        overflow: hidden; /* avoid page scrollbar; internal regions scroll instead */
+        margin-top: 8px;
+    }
+
+    /* Top and bottom take 50% of the root height each */
+    .top-panel {
+        flex: 0 0 50%;
+        display: flex;
+        gap: 12px;
+        padding: 4px;
+    }
+
+    .bottom-panel {
+        flex: 0 0 50%;
+        padding: 4px;
+        display: flex;
+    }
+
+    /* Left / Right columns inside top panel */
+    .left-col {
+        flex: 0 0 60%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .right-col {
+        flex: 0 0 40%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    /* Employee table container (scrolls internally) */
+    .left-col .list-container {
+        background: #fff;
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+        padding: 6px;
+        flex: 1 1 0;
+        overflow: auto; /* internal scroll */
+    }
+
+    /* Make the employee table header sticky inside the .list-container scroll area.
+       Use a specific selector so this overrides any global sticky header rules in site.css. */
+    .left-col .list-container table thead {
+        position: sticky;
+        top: 0;
+        z-index: 12;
+        background-color: cornsilk !important; /* match site table header */
+    }
+
+    /* Calendar container (scrolls internally if needed) */
+    .right-col .calendar-container {
+        background: #fff;
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+        padding: 6px;
+        flex: 1 1 0;
+        overflow: auto;
+    }
+
+    /* Map fills the bottom panel */
+    #map {
+        width: 100%;
+        height: 100%;
+        border-radius: 4px;
+    }
+
+    /* Table small styles */
+    .trv-table {
+        font-size: 0.88rem;
+        margin-bottom: 0;
+    }
+
+        .trv-table tr {
+            cursor: pointer;
+        }
+
+            .trv-table tr.selected {
+                background-color: #eef6ff;
+            }
+
+    .status-dot {
+        font-size: 0.9rem;
+        margin-right: 6px;
+    }
+
+    .bus-icon {
+        color: #0b5ed7;
+        margin-left: 6px;
+    }
+    /* blue */
+
+    /* calendar date styles */
+    .cal-day-btn {
+        display: inline-block;
+        width: 28px;
+        height: 28px;
+        line-height: 28px;
+        padding: 0;
+        border-radius: 4px;
+        text-align: center;
+    }
+
+    /* Calendar background color classes based on NonHQ and Trvl */
+    .cal-bg-light-green {
+        background-color: #d8f6c9 !important; /* Light green: NonHQ=1, Trvl>3 */
+    }
+
+    .cal-bg-light-cyan {
+        background-color: #c2fbf2 !important; /* Light cyan: NonHQ=0, Trvl>3 */
+    }
+
+    .cal-bg-light-orange {
+        background-color: #fff0a2 !important; /* Light orange: NonHQ=1, Trvl less than 3 */
+    }
+
+    .cal-bg-light-gray {
+        background-color: #e5e5e5 !important; /* Light gray: NonHQ=0, Trvl less than */
+    }
+</style>
+
+<h3>FIELD Executive Tracking</h3>
+
+<div class="tracking-root">
+    <div class="top-panel">
+        <div class="left-col">
+            <div class="d-flex align-items-center justify-content-between">
+                <div style="font-weight:600">Employee</div>
+                @* (keeps space for possible controls/filters) *@
+            </div>
+
+            <div class="list-container">
+                <table class="table table-sm trv-table mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:110px">Status</th>
+                            <th style="width:100px">EmpCode</th>
+                            <th>EmpName</th>
+                            <th>HQLocation</th>
+                            <th>RBM</th>
+                            <th>ZSM</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (isLoadingTrv)
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center py-4">
+                                    <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                                    <div class="small mt-1">Loading...</div>
+                                </td>
+                            </tr>
+                        }
+                        else if (TrvList == null || !TrvList.Any())
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center py-4">
+                                    <div class="text-muted small">No field executives found for this client.</div>
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var t in TrvList)
+                            {
+                                var isSelected = string.Equals(SelectedEmpCode, t.EmpCode, StringComparison.OrdinalIgnoreCase);
+                                <tr class="@(isSelected ? "selected" : "")" @onclick="() => OnTrvRowClickAsync(t)">
+                                    <td>
+                                        @{
+                                            var iconVal = t.Icon.GetValueOrDefault();
+                                            var color = iconVal switch { 1 => "#ff8c00", 2 => "green", _ => "#bfbfbf" };
+                                        }
+                                        <i class="fas fa-circle status-dot" style="color:@color" title="Status"></i>
+                                        @if (t.TIco.GetValueOrDefault() == 1)
+                                        {
+                                            <i class="fas fa-bus bus-icon" title="Travel" aria-hidden="true" style="color:#0b5ed7"></i>
+                                        }
+                                    </td>
+                                    <td>@t.EmpCode</td>
+                                    <td>@t.EmpName</td>
+                                    <td>@t.HQLocation</td>
+                                    <td>@t.RBM</td>
+                                    <td>@t.ZSM</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="right-col">
+            <div style="font-weight:600">Select date</div>
+
+            <div class="calendar-container">
+                <div class="cal-header d-flex align-items-center mb-2">
+                    <button class="btn btn-sm btn-outline-secondary me-2" @onclick="PrevMonth" title="Previous month" aria-label="Previous month">&lt;</button>
+                    <div style="min-width:200px;text-align:center;font-weight:600">
+                        @CalendarMonth.ToString("MMMM yyyy")
+                    </div>
+                    <button class="btn btn-sm btn-outline-secondary ms-2" @onclick="NextMonth" title="Next month" aria-label="Next month">&gt;</button>
+                </div>
+
+                <table class="table table-sm" style="width:auto;border-collapse:collapse;">
+                    <thead>
+                        <tr>
+                            @foreach (var dname in DayNames)
+                            {
+                                <th style="width:34px;padding:4px;text-align:center;font-weight:600">@dname</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var week in GetMonthCalendar(CalendarMonth))
+                        {
+                            <tr>
+                                @foreach (var day in week)
+                                {
+                                    if (day == null)
+                                    {
+                                        <td></td>
+                                    }
+                                    else
+                                    {
+                                        var dateInfo = DatesInfo.FirstOrDefault(x => x.Dt.Date == day.Value.Date);
+                                        var isAvailable = dateInfo != null;
+                                        var isSelected = SelectedDate.HasValue && SelectedDate.Value.Date == day.Value.Date;
+
+                                        // outline (border) color per Punch count: 0 -> no change, 1 -> orange, >=2 -> blue
+                                        string outlineColor = "transparent";
+                                        if (dateInfo != null)
+                                        {
+                                            outlineColor = dateInfo.Punch switch
+                                            {
+                                                1 => "#ff8c00",
+                                                >= 2 => "#0b5ed7",
+                                                _ => "transparent"
+                                            };
+                                        }
+
+                                        // Determine background color class based on NonHQ and Trvl
+                                        string bgClass = string.Empty;
+                                        if (dateInfo != null)
+                                        {
+                                            if (dateInfo.NonHQ && dateInfo.Trvl > 3)
+                                                bgClass = "cal-bg-light-green";
+                                            else if (!dateInfo.NonHQ && dateInfo.Trvl > 3)
+                                                bgClass = "cal-bg-light-cyan";
+                                            else if (dateInfo.NonHQ && dateInfo.Trvl <= 3)
+                                                bgClass = "cal-bg-light-orange";
+                                            else if (!dateInfo.NonHQ && dateInfo.Trvl <= 3)
+                                                bgClass = "cal-bg-light-gray";
+                                        }
+
+                                        // combine inline style for border
+                                        var btnStyle = $"border:2px solid {outlineColor}; padding:0;";
+                                        <td style="padding:2px;text-align:center;">
+                                            @if (isAvailable)
+                                            {
+                                                <button class="btn btn-sm cal-day-btn @bgClass @(isSelected ? "btn-primary" : "")"
+                                                        style="@btnStyle"
+                                                        @onclick="() => OnCalendarDateSelected(day.Value)">
+                                                    @day.Value.Day
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted" style="display:inline-block;width:28px;height:28px;line-height:28px;border-radius:4px;">
+                                                    @day.Value.Day
+                                                </span>
+                                            }
+                                        </td>
+                                    }
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div style="font-size:0.85rem;color:#666;">
+                    Available dates: <b>@DatesInfo.Count()</b>
+                    <span class="ms-3">Approx Dist.: <b>@(ApproxDistKm.HasValue ? ApproxDistKm.Value.ToString("0.0") : "N/A")</b></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bottom-panel">
+        <div id="map"></div>
+    </div>
+</div>
+
+<!-- scripts -->
+<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAgeGgTMCIuy6wqjqQR6-NTKCOpkFfUyhM&libraries=geometry&callback=onGoogleMapsLoaded" async defer></script>
+<script src="/js/googleTrackingMap.js?v=20260320.1"></script>
+
+@code {
+    // Local date info used to render calendar with counts and NonHQ flag
+    private sealed class DateInfo
+    {
+        public DateTime Dt { get; init; }
+        public int Punch { get; init; }
+        public int Trvl { get; init; }
+        public bool NonHQ { get; init; }
+    }
+
+    private List<DateInfo> DatesInfo { get; set; } = new();
+    private DateTime? SelectedDate { get; set; }
+
+    // holds SKFTrvMap rows fetched per CLGID
+    private List<Chanakya3.Data.SKFTrvMap> TrvList { get; set; } = new();
+    private bool isLoadingTrv;
+
+    // holds EmpCode and display name (kept for compatibility)
+    private List<(string Code, string Name)> EmpList { get; set; } = new();
+    private string SelectedEmpCode { get; set; } = string.Empty;
+
+    // Calendar state
+    private DateTime CalendarMonth { get; set; } = DateTime.Today;
+    private static readonly string[] DayNames = new[] { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+
+    // allowed navigation range
+    private DateTime MinCalendarMonth => new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-1);
+    private DateTime MaxCalendarMonth => new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+    // CLGID read into this field on first render
+    private int targetClgId;
+
+    // Approximate distance (km) returned from DbCntx.GetSKFDistAsync
+    private decimal? ApproxDistKm { get; set; } = null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            if (string.IsNullOrWhiteSpace(cookieValue))
+            {
+                Navigation.NavigateTo("/clientlogin", true);
+                return;
+            }
+            if (int.TryParse(cookieValue, out int cid))
+            {
+                targetClgId = cid;
+                await LoadTrvMapAsync();
+
+                // if we have a selected emp from TrvList, load its dates (LoadTrvMapAsync does this for first item)
+                await JSRuntime.InvokeVoidAsync("googleTracking.initMap", "map");
+                await EnsureGoogleTrackingAvailableAsync();
+
+                if (SelectedDate.HasValue && !string.IsNullOrEmpty(SelectedEmpCode))
+                {
+                    await LoadMarkersForDate(SelectedDate.Value, SelectedEmpCode);
+                }
+            }
+        }
+    }
+
+    private async Task LoadTrvMapAsync()
+    {
+        isLoadingTrv = true;
+        TrvList.Clear();
+        StateHasChanged();
+
+        try
+        {
+            using var ctxMain = DbFactoryMain.CreateDbContext();
+            var rows = await ctxMain.GetSKFTrvMapAsync(targetClgId);
+            TrvList = rows?.ToList() ?? new List<Chanakya3.Data.SKFTrvMap>();
+
+            // choose a default selected employee if none selected
+            if (string.IsNullOrEmpty(SelectedEmpCode) && TrvList.Any())
+            {
+                SelectedEmpCode = TrvList.First().EmpCode ?? string.Empty;
+                await LoadDatesAsync(SelectedEmpCode);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"LoadTrvMapAsync failed: {ex.Message}");
+            TrvList = new List<Chanakya3.Data.SKFTrvMap>();
+        }
+        finally
+        {
+            isLoadingTrv = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task EnsureGoogleTrackingAvailableAsync(int timeoutMs = 3000, int pollMs = 150)
+    {
+        var waited = 0;
+        while (waited < timeoutMs)
+        {
+            try
+            {
+                var ok = await JSRuntime.InvokeAsync<bool>("eval", "!!(window.googleTracking && typeof window.googleTracking.updateGpsMarkers === 'function')");
+                if (ok) return;
+            }
+            catch { }
+            await Task.Delay(pollMs);
+            waited += pollMs;
+        }
+        Console.Error.WriteLine("googleTracking.updateGpsMarkers not available after waiting.");
+    }
+
+    private async Task LoadDatesAsync(string empFilter)
+    {
+        DatesInfo.Clear();
+        StateHasChanged();
+
+        try
+        {
+            using var ctxMain = DbFactoryMain.CreateDbContext();
+
+            var q = ctxMain.gpsLocationDt.AsNoTracking();
+
+            if (!string.IsNullOrEmpty(empFilter))
+            {
+                q = q.Where(x => x.EmpCode == empFilter);
+            }
+
+            var rows = await q
+                .Select(x => new
+                {
+                    Dt = x.Dt,
+                    Punch = x.Punch ?? 0,
+                    Trvl = x.Trvl ?? 0,
+                    NonHQ = (x.NonHQ ?? 0) == 1
+                })
+                .OrderByDescending(x => x.Dt)
+                .ToListAsync();
+
+            DatesInfo = rows.Select(r => new DateInfo
+            {
+                Dt = r.Dt.Date,
+                Punch = r.Punch,
+                Trvl = r.Trvl,
+                NonHQ = r.NonHQ
+            }).ToList();
+
+            // set SelectedDate to first available if none selected
+            SelectedDate ??= DatesInfo.FirstOrDefault()?.Dt;
+
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"LoadDatesAsync failed: {ex.Message}");
+            DatesInfo = new List<DateInfo>();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadMarkersForDate(DateTime date, string empCodeFilter)
+    {
+        using var ctx = DbFactory.CreateDbContext();
+
+        var query = ctx.GPSLocationViews.AsNoTracking()
+            .Where(t => t.LogDate.Date == date.Date && t.Longitude.HasValue && t.Latitude.HasValue);
+
+        if (!string.IsNullOrEmpty(empCodeFilter))
+        {
+            query = query.Where(t => t.UserId == empCodeFilter);
+        }
+
+        var rows = await query
+            .OrderBy(t => t.LogDate)
+            .Select(t => new
+            {
+                lat = t.Latitude!.Value,
+                lng = t.Longitude!.Value,
+                ty = t.Ty,
+                logDate = t.LogDate
+            })
+            .ToArrayAsync();
+
+        // Call stored procedure on main DbCntx to get approximate distance (km)
+        try
+        {
+            ApproxDistKm = null;
+            using var ctxMain = DbFactoryMain.CreateDbContext();
+            if (!string.IsNullOrEmpty(empCodeFilter))
+            {
+                ApproxDistKm = await ctxMain.GetSKFDistAsync(empCodeFilter, date.Date);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"GetSKFDistAsync failed: {ex.Message}");
+            ApproxDistKm = null;
+        }
+
+        var pts = rows
+            .Select(r => new
+            {
+                lat = r.lat,
+                lng = r.lng,
+                ty = r.ty,
+                log = r.logDate.ToString("HH:mm")
+            })
+            .ToArray();
+
+        if (pts.Length == 0)
+        {
+            await JSRuntime.InvokeVoidAsync("googleTracking.clearMarkers");
+        }
+        else
+        {
+            await EnsureGoogleTrackingAvailableAsync();
+            await JSRuntime.InvokeVoidAsync("googleTracking.updateGpsMarkers", (object)pts);
+        }
+
+        StateHasChanged();
+    }
+
+    private void SelectEmp(string code)
+    {
+        SelectedEmpCode = code ?? string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task OnTrvRowClickAsync(Chanakya3.Data.SKFTrvMap rec)
+    {
+        if (rec == null) return;
+
+        SelectedEmpCode = rec.EmpCode ?? string.Empty;
+        StateHasChanged();
+
+        // reload date list for selected emp and then markers for selected date
+        await LoadDatesAsync(SelectedEmpCode);
+
+        if (SelectedDate.HasValue)
+        {
+            await LoadMarkersForDate(SelectedDate.Value, SelectedEmpCode);
+        }
+    }
+
+    private async Task OnEmpDoubleClick(string code)
+    {
+        SelectedEmpCode = code ?? string.Empty;
+
+        await LoadDatesAsync(SelectedEmpCode);
+
+        var baseDate = SelectedDate?.Date ?? DateTime.Today;
+        CalendarMonth = new DateTime(baseDate.Year, baseDate.Month, 1);
+
+        if (CalendarMonth < MinCalendarMonth) CalendarMonth = MinCalendarMonth;
+        if (CalendarMonth > MaxCalendarMonth) CalendarMonth = MaxCalendarMonth;
+
+        StateHasChanged();
+    }
+
+    private async Task OnCalendarDateSelected(DateTime date)
+    {
+        if (!IsDateAvailable(date))
+            return;
+
+        SelectedDate = date.Date;
+        await LoadMarkersForDate(SelectedDate.Value, SelectedEmpCode);
+    }
+
+    // Calendar helpers...
+    private bool IsDateAvailable(DateTime d) => DatesInfo.Any(x => x.Dt.Date == d.Date);
+
+    private void PrevMonth()
+    {
+        if (CalendarMonth > MinCalendarMonth) CalendarMonth = CalendarMonth.AddMonths(-1);
+    }
+
+    private void NextMonth()
+    {
+        if (CalendarMonth < MaxCalendarMonth) CalendarMonth = CalendarMonth.AddMonths(1);
+    }
+
+    private IEnumerable<DateTime?[]> GetMonthCalendar(DateTime month)
+    {
+        var firstOfMonth = new DateTime(month.Year, month.Month, 1);
+        var daysInMonth = DateTime.DaysInMonth(month.Year, month.Month);
+        var firstDow = (int)firstOfMonth.DayOfWeek;
+
+        var weeks = new List<DateTime?[]>();
+        var current = 1 - firstDow;
+        while (current <= daysInMonth)
+        {
+            var week = new DateTime?[7];
+            for (int i = 0; i < 7; i++)
+            {
+                if (current >= 1 && current <= daysInMonth)
+                {
+                    week[i] = new DateTime(month.Year, month.Month, current);
+                }
+                else
+                {
+                    week[i] = null;
+                }
+                current++;
+            }
+            weeks.Add(week);
+        }
+        return weeks;
+    }
+}

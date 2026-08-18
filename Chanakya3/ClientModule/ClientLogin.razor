@@ -1,0 +1,152 @@
+﻿@page "/clientlogin"
+@inject Chanakya3.Data.DbCntx db
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject IConfiguration Configuration 
+
+<div class="client-login-shell">
+<div class="client-login-panel">
+@* <div class="client-login-brand"><div>CO</div><span>CHANAKYA ONE<small>CLIENT OPERATIONS</small></span></div> *@
+        <div class="client-brand">
+            <img src="Images/Chanakya3 512.png" alt="Chanakya logo" style="width: auto; height: 40px;" class="client-original-logo" />
+        </div>
+<h3>Welcome </h3><p>Sign in to access your secure operations workspace.</p>
+
+@if (!otpSent)
+{
+    <div class="client-login-form">
+        <label>Mobile Number:</label>
+        <input @bind="mobileNo" maxlength="20" class="form-control" />
+        <button class="btn btn-primary mt-2" @onclick="SendOtp">Send OTP</button>
+        <div class="text-danger">@errorMsg</div>
+    </div>
+}
+else
+{
+    <div class="client-login-form">
+        <label>Enter OTP:</label>
+        <input @bind="otp" maxlength="6" class="form-control" />
+        <div class="form-check mt-2">
+            <input type="checkbox" class="form-check-input" id="rememberMe" @bind="rememberMe" />
+            <label class="form-check-label" for="rememberMe">Remember Me</label>
+        </div>
+        <button class="btn btn-success mt-2" @onclick="ValidateOtp">Login</button>
+        <div class="text-danger">@errorMsg</div>
+    </div>
+}
+
+@code {
+    private string mobileNo = "";
+    private string otp = "";
+    private bool otpSent = false;
+    private bool rememberMe = false;
+    private string errorMsg = "";
+    private Chanakya3.Data.ClientLogin client;
+
+    private async Task SendOtp()
+    {
+        errorMsg = "";
+        if (string.IsNullOrWhiteSpace(mobileNo))
+        {
+            errorMsg = "Enter mobile number.";
+            return;
+        }
+
+        client = await db.clientLogin.FirstOrDefaultAsync(c => c.MobileNo == mobileNo && c.Enabled);
+        if (client == null)
+        {
+            errorMsg = "Mobile number not found or not enabled.";
+            return;
+        }
+
+        // Generate 6-digit OTP
+        var rnd = new Random();
+        var generatedOtp = rnd.Next(100000, 999999);
+        client.LastOTP = generatedOtp;
+        client.LastOtpDt = DateTime.Now;
+        await db.SaveChangesAsync();
+
+        var apiTemplate = Configuration["OtpApiUrl"];
+        if (string.IsNullOrWhiteSpace(apiTemplate))
+        {
+            errorMsg = "OTP API URL not configured.";
+            otpSent = true;
+            return;
+        }
+
+        try
+        {
+            // Replace placeholders safely
+            var encodedOtp = Uri.EscapeDataString(generatedOtp.ToString());
+            var encodedMobile = Uri.EscapeDataString(mobileNo);
+            var apiUrl = apiTemplate.Replace("{OTP}", encodedOtp).Replace("{MobileNo}", encodedMobile);
+
+            using var http = new System.Net.Http.HttpClient();
+            var resp = await http.GetAsync(apiUrl);
+
+            if (!resp.IsSuccessStatusCode)
+            {
+                // allow entry even if SMS sending failed
+                otpSent = true;
+                errorMsg = $"Failed to send OTP (provider returned {(int)resp.StatusCode}).";
+                return;
+            }
+
+            otpSent = true;
+            errorMsg = "";
+        }
+        catch (Exception)
+        {
+            otpSent = true;
+            errorMsg = "Failed to send OTP due to a server error. Please try again.";
+        }
+
+    }
+
+    private async Task ValidateOtp()
+    {
+        errorMsg = "";
+        if (client == null)
+        {
+            errorMsg = "Session expired. Please try again.";
+            otpSent = false;
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(otp) || otp.Length != 6)
+        {
+            errorMsg = "Enter valid 6-digit OTP.";
+            return;
+        }
+
+        // Reload client from DB to ensure latest OTP
+        var dbClient = await db.clientLogin.FirstOrDefaultAsync(c => c.CLGID == client.CLGID);
+        if (dbClient == null || dbClient.LastOTP == null || dbClient.LastOTP.ToString() != otp)
+        {
+            errorMsg = "Invalid OTP.";
+            return;
+        }
+        if (dbClient.LastOtpDt == null || (DateTime.Now - dbClient.LastOtpDt.Value).TotalMinutes > 10)
+        {
+            errorMsg = "OTP expired. Please login again.";
+            otpSent = false;
+            return;
+        }
+
+        // Set cookies for authentication (expires in 7 days if RememberMe, else session)
+        var expires = rememberMe ? DateTimeOffset.UtcNow.AddDays(7) : (DateTimeOffset?)null;
+        // pass ISO string for expiry so JS 'new Date(expires)' works reliably
+        var expiresIso = expires?.UtcDateTime.ToString("o");
+
+        await JS.InvokeVoidAsync("blazorSetCookie", "CLGID", dbClient.CLGID.ToString(), expiresIso);
+        await JS.InvokeVoidAsync("blazorSetCookie", "CLID", dbClient.CLID.ToString(), expiresIso);
+        await JS.InvokeVoidAsync("blazorSetCookie", "ClientName", dbClient.ClientName, expiresIso);
+        await JS.InvokeVoidAsync("blazorSetCookie", "ClientDesign", dbClient.ClientDesign ?? "", expiresIso);
+
+        Navigation.NavigateTo("/clienthome", true);
+    }
+}
+</div></div>
+
+<style>
+    .client-login-shell{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#102a43 0%,#174e78 56%,#1b75b9 100%)}.client-login-panel{width:min(100%,430px);background:#fff;border-radius:14px;padding:34px;box-shadow:0 18px 48px rgba(5,27,45,.28)}.client-login-brand{display:flex;align-items:center;gap:10px;color:#102a43;font-weight:800;font-size:14px;letter-spacing:.3px;margin-bottom:27px}.client-login-brand>div{height:35px;width:35px;display:grid;place-items:center;border-radius:9px;background:#1167b1;color:#fff;font-size:11px}.client-login-brand small{display:block;color:#71879a;font-size:9px;letter-spacing:.8px;margin-top:2px}.client-login-panel h3{color:#152c3e;font-size:24px;margin:0 0 6px}.client-login-panel>p{color:#62778a;margin:0 0 24px}.client-login-form label{display:block;font-size:12px;font-weight:700;color:#344d62;margin-bottom:6px}.client-login-form .form-control{min-height:42px;border-color:#cfdce7;border-radius:6px}.client-login-form .btn{width:100%;min-height:42px;border-radius:6px;font-weight:600}.client-login-form .btn-primary,.client-login-form .btn-success{background:#1167b1;border-color:#1167b1}.client-login-form .btn-primary:hover,.client-login-form .btn-success:hover{background:#0b579b;border-color:#0b579b}
+</style>

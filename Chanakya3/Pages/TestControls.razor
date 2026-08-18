@@ -1,0 +1,21 @@
+﻿@page "/testcontrols"
+@using Blazorise.RichTextEdit
+
+<RichTextEdit @ref="richTextEdit" />
+
+<button class="btn btn-primary" @onclick="GetHtml">Get HTML</button>
+
+<p>Editor HTML:</p>
+<div>@editorHtml</div>
+
+
+
+@code {
+    private RichTextEdit richTextEdit;
+    private string editorHtml;
+
+    private async Task GetHtml()
+    {
+        editorHtml = await richTextEdit.GetHtmlAsync();
+    }
+}

@@ -1,0 +1,253 @@
+﻿@page "/teamdashBoard"
+@using System.Globalization
+@using Chanakya3.Data
+@layout HomeLayout
+@using Microsoft.AspNetCore.Components.Forms
+@inject Chanakya3.Data.DbCntx DbCntx // Ensure DbCntx uses IDbContextFactory internally
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<h3 class="page-title">Biometric Team Attendance</h3>
+  
+   
+        <div class="card mb-4 shadow-sm fnt-75">
+            <div class="card-body">
+                <h5 class="card-title mb-3">Team Attendance Dashboard</h5>
+                <div class="row g-3 align-items-end">
+                    @* Added align-items-end for better alignment *@
+                    <div class="col-md-3 col-sm-6">
+                        <InputSelect @bind-Value="selectedMonth" class="form-select" id="monthSelect">
+                            <option value="">Select Month</option>
+                            @foreach (var month in Months)
+                            {
+                                <option value="@month.Mnth">@month.Mnth</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-auto col-sm-6">
+                        @* Use col-md-auto to size button based on content *@
+                        <button @onclick="SearchTeamAttendance" class="btn btn-primary">Search</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-lg-12">
+                <div class="table-responsive">
+                    <table class="table table-striped custom-table mb-0 datatable"> @* Added custom-table and datatable classes if you have them *@
+                        <thead>
+                            <tr>
+                                <th style="width: 15px;"></th> @* For the expand/collapse icon *@
+                                <th style="width: 10%;">Empcode</th>
+                                <th style="width: 20%;">EmpName</th>
+                                <th>P</th>
+                                <th>AB</th>
+                                <th>HD</th>
+                                <th>Leave</th>
+                                <th>WO</th>
+                                <th>WFH</th>
+                                <th style="width: 10%;">HO</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (TeamAttendanceRecords != null && TeamAttendanceRecords.Any())
+                            {
+                                @foreach (var record in TeamAttendanceRecords)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a href="javascript:void(0);" @onclick="() => ToggleRow(record)">
+                                                <img alt="" src="@(record.IsExpanded ? "Images/minus.png" : "Images/plus.png")" />
+                                            </a>
+                                        </td>
+                                        <td>@record.Empcode</td>
+                                        <td>@record.EmpName</td>
+                                        <td>@record.Present</td>
+                                        <td>@record.Absent</td>
+                                        <td>@record.HalfDay</td>
+                                        <td>@record.Leave</td>
+                                        <td>@record.WeekOff</td>
+                                        <td>@record.WrkFrmHm</td>
+                                        <td>@record.HoliDay</td>
+                                    </tr>
+                                    @if (record.IsExpanded)
+                                    {
+                                        <tr>
+                                            <td colspan="10"> @* Colspan should match the number of columns in the parent table *@
+                                                <div class="p-3 bg-light border">
+                                                    <h5>Daily Attendance Details for @record.EmpName (@record.Empcode)</h5>
+                                                    @if (record.DailyDetails != null && record.DailyDetails.Any())
+                                                    {
+                                                        <table class="table table-sm table-bordered mt-2">
+                                                            <thead class="bg-dark text-white"> @* Dark header for nested table *@
+                                                                <tr>
+                                                                    <th>Dt</th>
+                                                                    <th>Status</th>
+                                                                    <th>InTime</th>
+                                                                    <th>OutTime</th>
+                                                                    <th>AttHrs</th>
+                                                                    <th>AttTy</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                @foreach (var detail in record.DailyDetails)
+                                                                {
+                                                                    <tr>
+                                                                        <td>@detail.Dt</td>
+                                                                        <td>
+                                                                            <span class="badge @GetStatusBadgeClass(detail.Status)">@detail.Status</span>
+                                                                        </td>
+                                                                        <td>@detail.InTime</td>
+                                                                        <td>@detail.OutTime</td>
+                                                                        <td>@detail.AttHrs</td>
+                                                                        <td>@detail.AttTy</td>
+                                                                    </tr>
+                                                                }
+                                                            </tbody>
+                                                        </table>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="alert alert-warning mt-2" role="alert">
+                                                            No daily attendance details found for this employee in the selected month.
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="10" class="text-center py-4">No team attendance records found for the selected month.</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+
+@code {
+    private List<MonthItem> Months = new();
+    private string selectedMonth ; // Default to current month
+    private List<TeamAttendanceRecord> TeamAttendanceRecords = new();
+    private bool isLoading = false; // To show loading state for main table
+    // In a real application, you might also have a `selectedYear` property
+    // and initialize it: private string selectedYear = DateTime.Now.Year.ToString();
+
+    // This property is used for authentication, assuming you have a login flow
+    // and store the employee code in local storage.
+    private string empCode;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. Get empCode from local storage for general authentication/context
+        empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+
+        Months = await DbCntx.GetMonthItemsAsync();
+
+        selectedMonth = Months.FirstOrDefault()?.ID.ToString() ?? string.Empty;
+        // 2. If empCodeForAuth is empty, redirect to login
+        if (string.IsNullOrWhiteSpace(empCode))
+        {
+            NavigationManager.NavigateTo("/login", forceLoad: true);
+            return; // Stop further execution
+        }
+
+    }
+
+    private async Task SearchTeamAttendance()
+    {
+        isLoading = true;
+        TeamAttendanceRecords = new List<TeamAttendanceRecord>(); // Clear existing data to prevent stale state
+        StateHasChanged(); // Show loading spinner immediately
+
+        if (string.IsNullOrEmpty(selectedMonth))
+        {
+            isLoading = false;
+            return;
+        }
+
+        try
+        {
+            var fetchedRecords = await DbCntx.GetTeamAttendanceSummaryAsync(selectedMonth,empCode,2);
+
+            // Important: Initialize UI-specific properties AFTER fetching from DB
+            foreach (var record in fetchedRecords)
+            {
+                record.IsExpanded = false; // Ensure it's false by default
+                record.DailyDetails = new List<DailyAttendanceDetail>(); // Initialize empty list
+                record.IsLoadingDailyDetails = false; // Initialize loading state for nested rows
+            }
+            TeamAttendanceRecords = fetchedRecords;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching team attendance: {ex.Message}");
+            // Consider adding an error message to display on the UI
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged(); // Re-render the UI with the new data or empty state
+        }
+    }
+
+    // private async Task ToggleRow(TeamAttendanceRecord record)
+    // {
+    //     record.IsExpanded = !record.IsExpanded;
+
+    //     // If the row is now expanded and daily details haven't been loaded yet, fetch them
+    //     if (record.IsExpanded && record.DailyDetails.Count == 0)
+    //     {
+    //         record.DailyDetails = await DbCntx.GetDailyAttendanceDetailsAsync(record.Empcode, selectedMonth);
+    //     }
+    // }
+    private async Task ToggleRow(TeamAttendanceRecord record)
+    {
+        // Toggle the expansion state
+        record.IsExpanded = !record.IsExpanded;
+
+        // If the row is now expanded AND daily details haven't been loaded yet, fetch them
+        if (record.IsExpanded && record.DailyDetails != null && !record.DailyDetails.Any())
+        {
+            record.IsLoadingDailyDetails = true; // Set loading state for the specific nested row
+            StateHasChanged(); // Update UI to show loading spinner in the expanded row
+
+            try
+            {
+                record.DailyDetails = await DbCntx.GetDailyAttendanceDetailsAsync(selectedMonth, record.Empcode);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error fetching daily attendance for {record.Empcode}: {ex.Message}");
+                // Optionally, display an error message within the expanded row
+            }
+            finally
+            {
+                record.IsLoadingDailyDetails = false; // Reset loading state for the specific nested row
+            }
+        }
+        // Crucial: Tell Blazor to re-render the component because a record's property changed.
+        StateHasChanged();
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Present" => "bg-success",
+            "Absent" => "bg-danger",
+            "Leave" => "bg-info",
+            "WkOff" => "bg-warning",
+            "Holiday" => "bg-primary",
+            "HalfDay" => "bg-secondary", // Assuming HalfDay
+            "SinglePunch" => "bg-dark", // Assuming Single Punch
+            _ => "bg-light text-dark border" // Default for unknown/other status
+        };
+    }
+}

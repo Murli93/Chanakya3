@@ -1,0 +1,483 @@
+﻿@page "/LeaveReq"
+@using System.Globalization
+@using Chanakya3.Data
+@layout HomeLayout
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+
+<div class="page-header mb-4">
+    <div class="row">
+        <div class="col-sm-12">
+            <h3 class="page-title">Leave Request Raise</h3>
+        </div>
+    </div>
+</div>
+@if (CoSumms != null && CoSumms.Any())
+{
+    foreach (var summary in CoSumms)
+    {
+        <div class="row filter-row mb-4 gx-3">
+            @* Added gx-3 for column spacing, mb-4 for margin-bottom *@
+            <div class="col-md-2 col-sm-4 col-6 mb-2">
+                @* Responsive columns for badges *@
+                <div class="badge bg-success w-100 p-2 text-center shadow-sm">
+                    <h5 class="m-0">Total Co: @summary.CoEarn</h5>
+                </div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-6 mb-2">
+                <div class="badge bg-danger w-100 p-2 text-center shadow-sm">
+                    <h5 class="m-0">Total Co Used: @summary.CoGrant</h5>
+                </div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-6 mb-2">
+                <div class="badge bg-info w-100 p-2 text-center shadow-sm">
+                    @* Changed to info for Leave for better distinction *@
+                    <h5 class="m-0">Total Co Bal: @summary.CoBal</h5>
+                </div>
+            </div>
+            @if (LeaveSumms != null && LeaveSumms.Any())
+            {
+                foreach (var sumary in LeaveSumms)
+                {
+                   @*  <div class="row filter-row mb-4 gx-3"> *@
+                        @* Added gx-3 for column spacing, mb-4 for margin-bottom *@
+                        <div class="col-md-2 col-sm-4 col-6 mb-2">
+                            @* Responsive columns for badges *@
+                            <div class="badge bg-success w-100 p-2 text-center shadow-sm">
+                                <h5 class="m-0">Total Lv: @sumary.Total</h5>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-sm-4 col-6 mb-2">
+                            <div class="badge bg-danger w-100 p-2 text-center shadow-sm">
+                                <h5 class="m-0">Total Lv Used: @sumary.LvUsed</h5>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-sm-4 col-6 mb-2">
+                            <div class="badge bg-info w-100 p-2 text-center shadow-sm">
+                                @* Changed to info for Leave for better distinction *@
+                                <h5 class="m-0">Total Lv Bal: @sumary.balance</h5>
+                            </div>
+                        </div>
+
+                    @* </div> *@
+                }
+            }
+            else  // Only show this if filter applied but no data
+            {
+                <div class="alert alert-info text-center" role="alert">
+                    No Leave summary data available for the  employee.
+                </div>
+            }
+           
+        </div>
+    }
+}
+else  // Only show this if filter applied but no data
+{
+    <div class="alert alert-info text-center" role="alert">
+        No summary data available for the selected month and employee.
+    </div>
+}
+
+<div class="card filter-card mb-4 shadow-sm">
+    <div class="card-body">
+        <h5 class="card-title mb-3">Raise Leave</h5>
+        <EditForm Model="@newLeaveRequest" OnValidSubmit="RaiseLeave">
+            <DataAnnotationsValidator />
+            <div class="row g-3 align-items-end">
+                <div class="col-sm-6 col-md-4 col-lg-3">
+                    <div class="input-block mb-0 form-focus select-focus">
+                        <label for="exceptionType" class="focus-label">Leave Type:</label>
+                        <InputSelect @bind-Value="newLeaveRequest.LvType" class="form-select floating" id="exceptionType">
+                            <option value="">Select Type</option>
+                            @foreach (var type in LvTypeItems)
+                            {
+                                <option value="@type.LID">@type.LvTy</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => newLeaveRequest.LvType)" />
+                    </div>
+                </div>
+                <div class="col-sm-6 col-md-4 col-lg-3">
+                    <div class="input-block mb-0 form-focus">
+                        <label for="dateF" class="focus-label">DateF:</label>
+                        <InputDate @bind-Value="newLeaveRequest.DateF" class="form-control floating" id="exceptionDate" />
+                        <ValidationMessage For="@(() => newLeaveRequest.DateF)" />
+                    </div>
+                </div>
+                <div class="col-sm-6 col-md-4 col-lg-3">
+                    <div class="input-block mb-0 form-focus">
+                        <label for="dateT" class="focus-label">DateT:</label>
+                        <InputDate @bind-Value="newLeaveRequest.DateT" class="form-control floating" id="exceptionDate" />
+                        <ValidationMessage For="@(() => newLeaveRequest.DateT)" />
+                    </div>
+                </div>
+               
+                <div class="col-sm-6 col-md-4 col-lg-3">
+                    <div class="input-block mb-0 form-focus">
+                        <label for="exceptionRemark" class="focus-label">Remark:</label>
+                        <InputTextArea @bind-Value="newLeaveRequest.Remark" class="form-control floating" id="exceptionRemark" rows="1" />
+                        <ValidationMessage For="@(() => newLeaveRequest.Remark)" />
+                    </div>
+                </div>
+                <div class="col-sm-6 col-md-auto col-lg-2">
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary add-btn w-100" disabled="@isRaisingException">
+                            @if (isRaisingException)
+                            {
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                <span class="ms-2">Raising...</span>
+                            }
+                            else
+                            {
+                                <span><i class="fas fa-paper-plane me-2"></i>Raise</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </EditForm>
+        @if (!string.IsNullOrEmpty(raiseMessage))
+        {
+            <div class="alert @(raiseMessageSuccess ? "alert-success" : "alert-danger") mt-3" role="alert">
+                @raiseMessage
+            </div>
+        }
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-12">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="card-title mb-0">My Applied Leave</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover custom-table mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>LeaveTy</th>
+                                <th>LeaveDays</th>
+                                <th>Remark</th>
+                                <th>DateFrom</th>
+                                <th>DateTo</th>
+                                <th>ReportTo</th>
+                                <th>AprvBy</th>
+                                <th>AprvDt</th>
+                                <th>AprvStatus</th>
+                                <th>AprvRemark</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (isGlobalLoading) // Show global loading while empCode is being fetched and initial data loaded
+                            {
+                                <tr>
+                                    <td colspan="8" class="text-center py-5">
+                                        <div class="spinner-border text-primary" role="status">
+                                            <span class="visually-hidden">Loading page data...</span>
+                                        </div>
+                                        <p class="mt-3">Initializing and loading your exceptions...</p>
+                                    </td>
+                                </tr>
+                            }
+                            else if (LeaveRecords != null && LeaveRecords.Any())
+                            {
+                                @foreach (var record in LeaveRecords)
+                                {
+                                    <tr class="align-middle">
+                                        <td>@record.Dt</td>
+                                        <td>@record.LeaveType</td>
+                                        <td>@record.LeaveDays</td>                                       
+                                        <td>@record.Remark</td>
+                                        <td>@record.DateFrom</td>
+                                        <td>@record.DateTO</td>
+                                        <td>@record.ReportTo</td>
+                                        <td>@record.AprvBy</td>
+                                        <td>@record.AprvDt</td>
+                                        
+                                        <td>
+                                            <span class="badge @GetStatusBadgeClass(record.AprvStatus)">@record.AprvStatus</span>
+                                        </td>
+                                        <td>@record.ApprvRemark</td>
+                                    </tr>
+                                }
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="8" class="text-center py-4">
+                                        <div class="alert alert-info mb-0" role="alert">
+                                            No records found or failed to load records.
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RaiseLeaveRequest newLeaveRequest = new();
+    private bool isRaisingException = false;
+    private string raiseMessage;
+    private bool raiseMessageSuccess;
+
+    private List<LvTypeItem> LvTypeItems = new();
+    private List<LeaveSumm> LeaveSumms = new();
+    private List<CoSumm> CoSumms = new();
+    private List<LeaveRecord> LeaveRecords = new();
+
+    private string empCode;
+    private bool isComponentInitializedOnClient = false;
+    private bool isGlobalLoading = true; // Start as true to show loader immediately
+
+    protected override void OnInitialized()
+    {
+        // This runs only once, during prerendering or initial client-side load
+        // Set default date here, as it doesn't rely on JS.
+        newLeaveRequest.DateF = DateOnly.FromDateTime(DateTime.Today);
+        newLeaveRequest.DateT = DateOnly.FromDateTime(DateTime.Today);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !isComponentInitializedOnClient)
+        {
+            // This ensures the client-side specific logic runs only once
+            // after the component has fully rendered in the browser.
+
+            Console.WriteLine("OnAfterRenderAsync: First render, initializing client-side data.");
+            isGlobalLoading = true; // Keep loading state active
+            StateHasChanged(); // Force UI update to show loader
+
+            try
+            {
+                // 1. Get empCode from localStorage
+                empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+                Console.WriteLine($"OnAfterRenderAsync: Retrieved EmpCode: '{empCode ?? "null/empty"}'");
+
+                // 2. Validate empCode
+                if (string.IsNullOrWhiteSpace(empCode))
+                {
+                    Console.WriteLine("OnAfterRenderAsync: EmpCode is null or empty. Redirecting to login.");
+                    NavigationManager.NavigateTo("/login", forceLoad: true);
+                    return; // Exit early if redirecting
+                }
+
+                // 3. Set empCode for the new exception form
+                newLeaveRequest.Empcode = empCode;
+
+                // 4. Load exception types
+                LvTypeItems = await DbCntx.GetLeaveTypeAsync();
+                Console.WriteLine($"OnAfterRenderAsync: Loaded {LvTypeItems.Count} exception types.");
+
+                // 5. Load initial exception records
+                await GetLvSumm(); // This method internally handles its own loading flags and StateHasChanged
+                await GetCoSumm();
+                await GetLeaveRecords();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Error during OnAfterRenderAsync initialization: {ex.Message}");
+                // Optionally display a user-friendly error message on the page
+                raiseMessage = "An error occurred while loading page data. Please try again.";
+                raiseMessageSuccess = false;
+            }
+            finally
+            {
+                isComponentInitializedOnClient = true; // Mark as initialized
+                isGlobalLoading = false; // Turn off global loading once everything is attempted
+                StateHasChanged(); // Final re-render to display data or "no records" message
+            }
+        }
+    }
+    private async Task GetLvSumm()
+    {
+        if (string.IsNullOrEmpty(empCode))
+        {
+            Console.WriteLine("GetLvSumm: empCode is null/empty. Cannot fetch records.");
+            LeaveSumms = new List<LeaveSumm>();
+            return; // No need to proceed without empCode
+        }
+
+        // Only set isLoadingExceptions if you have a separate spinner for the table,
+        // otherwise isGlobalLoading handles the initial load.
+        // If this method is called independently later (e.g., after filter),
+        // you might re-enable isLoadingExceptions for the table.
+        // For now, let's just clear the records and re-fetch.
+
+        LeaveSumms = new List<LeaveSumm>(); // Clear existing records to show temporary empty state before loading
+        StateHasChanged(); // Update UI immediately to show data is being refreshed/loaded
+
+        try
+        {
+            Console.WriteLine($"GetLeaveSumm: Fetching records for empCode: {empCode}");
+            LeaveSumms = await DbCntx.GetLeaveSummAsync(empCode);
+            Console.WriteLine($"GetLeaveSumm: Fetched {LeaveSumms.Count} records.");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error fetching exception records: {ex.Message}");
+            LeaveSumms = new List<LeaveSumm>(); // Ensure list is empty on error
+            // Consider setting a specific error message for the table loading here
+        }
+        finally
+        {
+            // isLoadingExceptions = false; // If used
+            StateHasChanged(); // Re-render to display fetched data or "no records" message
+        }
+    }
+
+    private async Task GetCoSumm()
+    {
+        if (string.IsNullOrEmpty(empCode))
+        {
+            Console.WriteLine("GetExceptionRecords: empCode is null/empty. Cannot fetch records.");
+            CoSumms = new List<CoSumm>();
+            return; // No need to proceed without empCode
+        }
+
+        // Only set isLoadingExceptions if you have a separate spinner for the table,
+        // otherwise isGlobalLoading handles the initial load.
+        // If this method is called independently later (e.g., after filter),
+        // you might re-enable isLoadingExceptions for the table.
+        // For now, let's just clear the records and re-fetch.
+
+        CoSumms = new List<CoSumm>(); // Clear existing records to show temporary empty state before loading
+        StateHasChanged(); // Update UI immediately to show data is being refreshed/loaded
+
+        try
+        {
+            Console.WriteLine($"GetCoSumms: Fetching records for empCode: {empCode}");
+            CoSumms = await DbCntx.GetCoSummAsync(empCode);
+            Console.WriteLine($"GetCoSumms: Fetched {CoSumms.Count} records.");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error fetching exception records: {ex.Message}");
+            CoSumms = new List<CoSumm>(); // Ensure list is empty on error
+            // Consider setting a specific error message for the table loading here
+        }
+        finally
+        {
+            // isLoadingExceptions = false; // If used
+            StateHasChanged(); // Re-render to display fetched data or "no records" message
+        }
+    }
+    private async Task GetLeaveRecords()
+    {
+        if (string.IsNullOrEmpty(empCode))
+        {
+            Console.WriteLine("GetLeaveRecords: empCode is null/empty. Cannot fetch records.");
+            LeaveRecords = new List<LeaveRecord>();
+            return; // No need to proceed without empCode
+        }
+
+        // Only set isLoadingExceptions if you have a separate spinner for the table,
+        // otherwise isGlobalLoading handles the initial load.
+        // If this method is called independently later (e.g., after filter),
+        // you might re-enable isLoadingExceptions for the table.
+        // For now, let's just clear the records and re-fetch.
+
+        LeaveRecords = new List<LeaveRecord>(); // Clear existing records to show temporary empty state before loading
+        StateHasChanged(); // Update UI immediately to show data is being refreshed/loaded
+
+        try
+        {
+            Console.WriteLine($"GetLeaveRecords: Fetching records for empCode: {empCode}");
+            LeaveRecords = await DbCntx.GetAppliedLeaveAsync(empCode);
+            Console.WriteLine($"GetLeaveRecords: Fetched {LeaveRecords.Count} records.");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error fetching exception records: {ex.Message}");
+            LeaveRecords = new List<LeaveRecord>(); // Ensure list is empty on error
+            // Consider setting a specific error message for the table loading here
+        }
+        finally
+        {
+            // isLoadingExceptions = false; // If used
+            StateHasChanged(); // Re-render to display fetched data or "no records" message
+        }
+    }
+
+    private async Task RaiseLeave()
+    {
+        if (string.IsNullOrWhiteSpace(empCode))
+        {
+            raiseMessage = "Authentication code missing. Please log in again.";
+            raiseMessageSuccess = false;
+            NavigationManager.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        newLeaveRequest.Empcode = empCode; // Ensure empCode is always set right before submit
+
+        // DataAnnotationsValidator handles the Required attributes.
+        // No need for manual validation checks for empty strings here if you rely on the validator fully.
+        // If you need immediate client-side feedback before validation, you can add it,
+        // but the DataAnnotationsValidator is the standard Blazor way.
+
+        isRaisingException = true;
+        raiseMessage = string.Empty; // Clear previous message
+        StateHasChanged(); // Update UI to show spinner
+
+        try
+        {
+            var LvTy = newLeaveRequest.LvType;
+            var Dtf = newLeaveRequest.DateF.ToString("yyyy-MM-dd");
+            var DtT = newLeaveRequest.DateT.ToString("yyyy-MM-dd");
+            var empcodeForSp = newLeaveRequest.Empcode;
+            var remark = newLeaveRequest.Remark;
+
+            // Log the parameters being passed to the stored procedure
+            Console.WriteLine($"Calling EmpLv_AppSaveNew with: LvTy={LvTy}, Remark={remark}, DateF={Dtf},DateT={DtT}, Empcode={empcodeForSp}");
+
+            await DbCntx.Database.ExecuteSqlRawAsync("EXEC EmpLv_AppSaveNew @LvTy={0},@remark={1},@DateF={2},@DateT={3}, @Empcode={4}", LvTy, remark, Dtf, DtT, empcodeForSp );
+
+            raiseMessage = "Request submitted successfully!";
+            raiseMessageSuccess = true;
+
+            // Clear the form after successful submission
+            newLeaveRequest = new RaiseLeaveRequest { Empcode = empCode, DateT = DateOnly.FromDateTime(DateTime.Today), DateF = DateOnly.FromDateTime(DateTime.Today) };
+
+            // Refresh the list of existing exceptions after a successful raise
+            await GetLeaveRecords();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error raising Leave: {ex.Message}");
+            // Detailed error for debugging:
+            // Console.Error.WriteLine($"Stack Trace: {ex.StackTrace}");
+            raiseMessage = $"Error Leave Request: {ex.Message}";
+            raiseMessageSuccess = false;
+        }
+        finally
+        {
+            isRaisingException = false;
+            StateHasChanged(); // Update UI to hide spinner and show message
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Pending" => "bg-warning text-dark",
+            "Approved" => "bg-success",
+            "Reject" => "bg-danger",
+            _ => "bg-danger", // Default for unknown statuses, or "bg-secondary"
+        };
+    }
+
+}

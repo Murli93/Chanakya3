@@ -1,0 +1,271 @@
+﻿@page "/empdoc"
+@using System.Data
+@using System.IO
+@using System.IO.Compression
+@using System.Text.Json
+@using ClosedXML.Excel
+@using Chanakya3.Data
+@inject Chanakya3.Data.DbCntx db
+@inject IJSRuntime JS
+@inject NavigationManager NavManager
+@inject HttpClient Http
+@layout HomeLayout
+
+<div class="container-fluid">
+    @if (!isAuthorized)
+    {
+        @* Unauthorized users ko sirf loading ya access denied message dikhega *@
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Checking Access...</p>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label">DOJ From Date</label>
+                        @* Bind current fromDate [cite: 18, 19] *@
+                        <input type="date" class="form-control" @bind="fromDate" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">DOJ To Date</label>
+                        <input type="date" class="form-control" @bind="toDate" />
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-dark w-100" @onclick="LoadData">
+                            <i class="bi bi-search"></i> Search
+                        </button>
+                    </div>
+                    <div class="col-md-4 text-end">
+                        <button class="btn btn-success me-2" @onclick="ExportToExcel">
+                            <i class="bi bi-file-earmark-excel"></i> Excel
+                        </button>
+                        
+                        @if (isDownloading)
+                        {
+                            <button class="btn btn-primary" disabled>
+                                <span class="spinner-border spinner-border-sm" role="status"></span> Downloading...
+                            </button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-primary" @onclick="DownloadAllDocuments">
+                                <i class="bi bi-download"></i> Download Zip
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (NapsDetails == null || !NapsDetails.Any())
+        {
+            <p><em>No data loaded. Please search...</em></p>
+        }
+        else
+        {
+            <p>EmpCount: @NapsDetails.Count</p>
+            <div class="table-responsive" style="max-height: 550px; overflow-y: auto;">
+                <table class="table table-hover table-bordered shadow-sm">
+                    <thead class="table-dark" style="position: sticky; top: 0;">
+                        <tr>
+                            <th>EmpCode</th>
+                            <th>EmpName</th>
+                            <th>Designation</th>
+                            <th>DOJ</th>
+                            <th>Mobile</th>
+                            <th>MartialStatus</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var emp in NapsDetails)
+                        {
+                            <tr>
+                                <td>@emp.Empcode</td>
+                                <td>@emp.EmpName</td>
+                                <td>@emp.Designation</td>
+                                <td>@(emp.DOJ.HasValue ? emp.DOJ.Value.ToString("dd-MMM-yyyy") : "")</td>
+                                <td>@emp.MobileNo</td>
+                                <td>@emp.MartialStatus</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<EmpNapsDetails> NapsDetails = new();
+    private DateTime fromDate = DateTime.Now.AddMonths(-1); 
+    private DateTime toDate = DateTime.Now; 
+    private bool isDownloading = false; 
+    private bool _checkedAuth = false; 
+    private bool isAuthorized = false;
+    private string empCode; 
+    int totalEmployees;
+    int processedEmployees;
+    // 1. Multiple Authorized Codes
+    private List<string> allowedCodes = new List<string> { "1201580", "2624916", "2578595","1000022" };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_checkedAuth)
+        {
+            _checkedAuth = true;
+
+            // JS Functions Inject karein (Blocking Alert ke liye)
+            /*var script = @"
+                window.showBlockingAlert = function (msg) { alert(msg); return true; };
+                window.downloadFile = function (n, b) { 
+                    var l = document.createElement('a'); l.download = n; 
+                    l.href = 'data:application/octet-stream;base64,' + b; 
+                    document.body.appendChild(l); l.click(); document.body.removeChild(l); 
+                };";
+            await JS.InvokeVoidAsync("eval", script); 
+            */
+            // localStorage se empCode fetch karein [cite: 21]
+            empCode = await JS.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                NavManager.NavigateTo("/login", forceLoad: true); 
+                return;
+            }
+
+            // 2. Blocking Multi-Check [cite: 20, 22, 23]
+            if (!allowedCodes.Contains(empCode))
+            {
+                await JS.InvokeVoidAsync("alert", "You do not have permissions");
+
+                return;
+            }
+
+            isAuthorized = true;
+
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            NapsDetails = new(); // Clear previous data
+            StateHasChanged();
+
+            var results = await db.GetEmpNapsDetailsAsync(fromDate, toDate);
+
+            if (results != null && results.Any())
+            {
+                NapsDetails = results;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Search Error: " + ex.Message);
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+
+    private DotNetObjectReference<EmpDoc>? _dotNetRef;
+
+    private async Task DownloadAllDocuments()
+    {
+        if (NapsDetails == null || NapsDetails.Count == 0) return;
+
+        isDownloading = true;
+        StateHasChanged();
+
+        try
+        {
+            var baseUri = NavManager.BaseUri.TrimEnd('/');
+            var url = $"{baseUri}/api/Files/DownloadEmpDocsZip?fromDate={fromDate:yyyy-MM-dd}&toDate={toDate:yyyy-MM-dd}";
+            var fileName = $"EmployeeDocs_{fromDate:yyyyMMdd}_{toDate:yyyyMMdd}.zip";
+
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("downloadFileFromUrl", url, fileName, _dotNetRef);
+        }
+        catch (Exception ex)
+        {
+            await JS.InvokeVoidAsync("alert", "Download error: " + ex.Message);
+            isDownloading = false;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnDownloadComplete(bool success, string? message)
+    {
+        isDownloading = false;
+        StateHasChanged();
+
+        if (success)
+        {
+            await JS.InvokeVoidAsync("alert", "Download completed successfully!");
+        }
+        else
+        {
+            await JS.InvokeVoidAsync("alert", $"Download failed: {message}");
+        }
+
+        _dotNetRef?.Dispose();
+        _dotNetRef = null;
+    }
+
+    private async Task ExportToExcel()
+    {
+        if (NapsDetails == null || !NapsDetails.Any()) return;
+        try
+        {
+            using (var workbook = new XLWorkbook())
+            {
+                var ws = workbook.Worksheets.Add("Employee_Data");
+
+                // Header row
+                ws.Cell(1, 1).Value = "EmpCode";
+                ws.Cell(1, 2).Value = "EmpName";
+                ws.Cell(1, 3).Value = "Designation";
+                ws.Cell(1, 4).Value = "DOJ";
+                ws.Cell(1, 5).Value = "Mobile";
+                ws.Cell(1, 6).Value = "MartialStatus";
+
+                int row = 2;
+                foreach (var emp in NapsDetails)
+                {
+                    ws.Cell(row, 1).Value = emp.Empcode;
+                    ws.Cell(row, 2).Value = emp.EmpName;
+                    ws.Cell(row, 3).Value = emp.Designation;
+                    ws.Cell(row, 4).Value = emp.DOJ.HasValue ? emp.DOJ.Value.ToString("dd-MMM-yyyy") : "";
+                    ws.Cell(row, 5).Value = emp.MobileNo;
+                    ws.Cell(row, 6).Value = emp.MartialStatus;
+                    row++;
+                }
+
+                ws.Columns().AdjustToContents();
+
+                using (var ms = new MemoryStream())
+                {
+                    workbook.SaveAs(ms);
+                    await JS.InvokeVoidAsync("downloadFile", "EmployeeReport.xlsx", Convert.ToBase64String(ms.ToArray()));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await JS.InvokeVoidAsync("alert", "Excel Error: " + ex.Message);
+        }
+    }
+
+    public class DocPathModel { 
+        public string? FilePath { get; set; } 
+        public string? FileType { get; set; } 
+    }
+}

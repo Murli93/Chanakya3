@@ -1,0 +1,592 @@
+﻿@page "/interview"
+@using Chanakya3.Data
+@layout HomeLayout
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components
+@inject Chanakya3.Data.DbCntx DbContext
+@inject IJSRuntime JSRuntime
+
+<h3>Assigned Candidate Details</h3>
+
+@if (isLoading)
+{
+    <p><em>Loading...</em></p>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <p class="text-danger">@errorMessage</p>
+}
+else if (assignedCandidates == null || assignedCandidates.Count == 0)
+{
+    <p>No candidates assigned to you.</p>
+}
+@if (selectedCandidate == null)
+{
+    <div class="table-scroll-container">
+        <table class="table table-striped table-hover table-bordered fnt-75">
+            <thead class="table-dark sticky-top">
+                <tr>
+                    <th class="text-center">Select</th>
+                    <th>Name</th>
+                    <th>Mobile No</th>
+                    <th>Email</th>
+                    <th>Education</th>
+                    <th>ApplicationDate</th>
+                    <th>HR Status</th>
+                    <th>HR Remark</th>
+                    <th>InterviewDate</th>
+                    <th>InterviewLocation</th>
+                    <th>Process</th>
+                    <th>OPs Status</th>
+                    <!-- Add more columns as needed -->
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var candidate in assignedCandidates.OrderByDescending(c => c.IntrvDt).Where(c => c.Intrvstatus == 0 || c.Intrvstatus == 3 && c.Intrvr==empCode))
+                {
+                    <tr>
+                        <td>
+                            <input type="checkbox" checked="@candidate.Selected" @onchange="(e) => OnSelectCandidate(candidate, e.Value)" />
+                        </td>
+                        <td>@candidate.Name</td>
+                        <td>@candidate.MobileNo</td>
+                        <td>@candidate.EMail</td>
+                        <td>@candidate.Education</td>
+                        <td>@candidate.ApplicationDate</td>
+                        <td><span class="badge @GetStatusBadgeClass(candidate.Status)">@candidate.Status</span></td>
+                        <td>@candidate.HrRemark</td>
+                        <td>@candidate.IntrvDt</td>
+                        <td>@candidate.IntrvLocation</td>
+                        <td>@candidate.Process</td>
+                        <td>@GetStatusText(candidate.Intrvstatus)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+
+    </div>
+    <h3>Shortlisted Candidate Details</h3>
+    <div class="table-scroll-container">
+        <table id="shortlisted" class="table table-striped table-hover table-bordered fnt-75">
+            <thead class="table-dark sticky-top">
+                <tr>
+                    @* <th class="text-center">Select</th> *@
+                    <th>Name</th>
+                    <th>Mobile No</th>
+                    <th>Email</th>
+                    <th>Education</th>
+                    <th>ApplicationDate</th>
+                    <th>HR Status</th>
+                    <th>HR Remark</th>
+                    <th>InterviewDate</th>
+                    <th>InterviewLocation</th>
+                    <th>Process</th>
+                    <th>OPs Status</th>
+                    <!-- Add more columns as needed -->
+                </tr>
+            </thead>
+            <tbody>
+                    @foreach (var candidate in assignedCandidates.OrderByDescending(c => c.IntrvDt).Where(c => c.Intrvstatus == 2 || c.Intrvstatus == 4 && c.Intrvr == empCode))
+                {
+                    <tr>
+                        @* <td>
+                            <input type="checkbox" checked="@candidate.Selected" @onchange="(e) => OnSelectCandidate(candidate, e.Value)" />
+                        </td> *@
+                        <td>@candidate.Name</td>
+                        <td>@candidate.MobileNo</td>
+                        <td>@candidate.EMail</td>
+                        <td>@candidate.Education</td>
+                        <td>@candidate.ApplicationDate</td>
+                        <td><span class="badge @GetStatusBadgeClass(candidate.Status)">@candidate.Status</span></td>
+                        <td>@candidate.HrRemark</td>
+                        <td>@candidate.IntrvDt</td>
+                        <td>@candidate.IntrvLocation</td>
+                        <td>@candidate.Process</td>
+                        <td>@GetStatusText(candidate.Intrvstatus)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    @if (selectedCandidate != null)
+    {
+        <div class="candidate-list">
+            <EditForm Model="selectedCandidate" OnValidSubmit="SaveInterview">
+                <div id="assignedCandidate" class="candidate-card">
+                    <div class="row g-3 fnt-75">
+                        <div class="col-md-3 col-sm-6">Name:<b>@selectedCandidate.Name</b></div>
+                        <div class="col-md-3 col-sm-6">Mobile No:<b> @selectedCandidate.MobileNo</b></div>
+                        <div class="col-md-3 col-sm-6">Email:<b> @selectedCandidate.EMail</b></div>
+                        <div class="col-md-3 col-sm-6">Education:<b> @selectedCandidate.Education</b></div>
+                        <div class="col-md-3 col-sm-6">Designation:<b> @selectedCandidate.DesignName</b></div>
+                        <div class="col-md-3 col-sm-6">CurrentCT:<b>@selectedCandidate.CurrentCTC</b></div>
+                        <div class="col-md-3 col-sm-6">ExpectedCT: <b>@selectedCandidate.ExpectedCTC</b></div>
+                        <div class="col-md-3 col-sm-6">Proficiencies:<b> @string.Join(", ", selectedCandidate.Proficiencies)</b></div>
+                        <div class="col-md-3 col-sm-6">Profile Description:<b> @selectedCandidate.ProfileDescription</b></div>
+                        <div class="col-md-3 col-sm-6">Resume: <a href="@selectedCandidate.ResumeFilePath" target="_blank">Open Resume</a></div>
+                        <div class="col-md-3 col-sm-6">Application Date:<b> @selectedCandidate.ApplicationDate.ToString("dd-MM-yyyy")</b></div>
+                        <div class="col-md-3 col-sm-6">Status:<b> @selectedCandidate.Status</b></div>
+                        <div class="col-md-3 col-sm-6">HR Remark:<b>@selectedCandidate.HrRemark</b></div>
+                        <div class="col-md-3 col-sm-6">Interview Date:<b>@selectedCandidate.IntrvDt</b></div>
+                        <div class="col-md-3 col-sm-6">Interview Location:<b>@selectedCandidate.IntrvLocation</b></div>
+                        <div class="col-md-3 col-sm-6">Designation:<b>@selectedCandidate.DesignName</b></div>
+                        <div class="col-md-3 col-sm-6">Process:<b>@selectedCandidate.Process</b></div>
+                        <div id="Questions" class="row g-3">
+                            <h5>General Questions</h5>
+                            @* @foreach (var q in generalQuestions)
+                            {
+                                <div class="mb-2 col-md-3 col-sm-6">
+                                    <label><b>@q.Label</b> (Max: @q.Maxmark)</label>
+                                    @if (q.Ty == 0)
+                                    {
+                                        <input class="form-control" 
+                                        @bind="GetAnswer(q).Answer"
+                                        @bind:event="oninput"
+                                        placeholder="Enter answer" />
+                                    }
+                                    else if (q.Ty == 1)
+                                    {
+                                        <select class="form-select"
+                                        @onchange="e => OnDropdownChanged(q, e.Value?.ToString())">
+                                            <option value="">Select</option>
+                                            @foreach (var opt in q.Options ?? new List<DDLOption>())
+                                            {
+                                                <option value="@opt.Mark">@opt.Option</option>
+                                            }
+                                        </select>
+                                    }
+                                </div>
+                            } *@
+                            @foreach (var q in generalQuestions)
+                            {
+                                <div class="mb-2 @(q.Ty == 0 ? "col-md-6 col-sm-12" : "col-md-3 col-sm-6")">
+                                    <label><b>@q.Label</b> (Max: @q.Maxmark)</label>
+                                    @if (q.Ty == 0)
+                                    {
+                                        <input class="form-control"
+                                               @bind="GetAnswer(q).Answer"
+                                               @bind:event="oninput"
+                                               placeholder="Enter answer" />
+                                    }
+                                    else if (q.Ty == 1)
+                                    {
+                                        <select class="form-select"
+                                                @onchange="e => OnDropdownChanged(q, e.Value?.ToString())">
+                                            <option value="">Select</option>
+                                            @foreach (var opt in q.Options ?? new List<DDLOption>())
+                                            {
+                                                <option value="@opt.Mark">@opt.Option</option>
+                                            }
+                                        </select>
+                                    }
+                                </div>
+                            }
+                            <div id="TotalMarks" class="mb-2 col-md-3 col-sm-6">
+                                <b>Total Marks:</b> <input class="form-control"
+                                                           @bind="@totalMarks"
+                                                                      @bind:event="oninput"
+                                                           style="font-weight: bold;" readonly />
+                            </div>
+                        </div>
+
+                        <div class="col-md-3 col-sm-6">
+                            <b>Status:</b>
+                            <select class="form-select" @bind="selectedCandidate.Intrvstatus">
+                                <option value="0">Select Status</option>
+                                <option value="1">Rejected</option>
+                                <option value="2">Shortlist</option>
+                                <option value="3">Next Interview</option>
+                                <option value="4">Appointed</option>
+                            </select>
+                        </div>
+                        @* Show Reject Reason if Rejected is selected *@
+                        @if (selectedCandidate?.Intrvstatus == 1)
+                        {
+                            <div class="col-md-3 col-sm-6">
+                                <b>Reject Reason</b>
+                                <input id="rejectReason" class="form-control" @bind="selectedCandidate.HrRemark" placeholder="Enter reject reason" />
+                            </div>
+                        }
+                        @* Show Next InterView if Next InterView is selected *@
+                        @if (selectedCandidate?.Intrvstatus == 3)
+                        {
+                            <div class="col-md-3 col-sm-6">
+                                <b>Next Interview</b>
+                                @* <input id="nextIntrv" class="form-control" @bind="selectedCandidate.CTC" placeholder="Enter CTC" /> *@
+                                <select id="nextIntrv" @bind="selectedCandidate.IntrvNext" class="form-select">
+                                    <option value="">Select Interviewer</option>
+                                    @foreach (var interviewer in interviewers)
+                                    {
+                                        <option value="@interviewer.EmpCode">@interviewer.EmpName</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <b>Date</b>
+                                <InputDate id="datetime" @bind-Value="selectedCandidate.IntrvNextDt" TValue="DateTime?" Min="@DateTime.Now" Max="@DateTime.Now.AddDays(30)" class="form-control" />
+                            </div>
+                            <div class="col-md-3">
+                                <b>Time</b>
+                                <select id="time" @bind="selectedTime" class="form-select">
+                                    <option value="">Select Time</option>
+                                    @foreach (var time in interviewTimes)
+                                    {
+                                        <option value="@time.ToString("hh:mm tt")">@time.ToString("hh:mm tt")</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+
+                        @* Show CTC if Shortlist or Appointed is selected *@
+                        @if (selectedCandidate?.Intrvstatus == 2 || selectedCandidate?.Intrvstatus == 4)
+                        {
+                            <div class="col-md-3 col-sm-6">
+                                <b>CTC</b>
+                                <input id="ctc" class="form-control" @bind="selectedCandidate.CTC" placeholder="Enter CTC" />
+                            </div>
+                        }
+
+
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm mt-2">Save</button>
+                    <button type="button" class="btn btn-secondary btn-sm mt-2" @onclick="BackToList">Back to List</button>
+                </div>
+            </EditForm>
+        </div>
+    }
+}
+
+@code {
+    private List<JobApplication>? assignedCandidates = new();
+    private JobApplication? selectedCandidate = null;
+    private string? errorMessage = string.Empty;
+    private bool isLoading = true;
+    private string? empCode = string.Empty;
+    List<InterViewPattern> generalQuestions = new();
+    List<InterviewAnswer> answers = new();
+    int totalMarks = 0;
+    private List<Intrvr> interviewers;
+    private string selectedTime;
+    private List<DateTime> interviewTimes = new List<DateTime>();
+    private DateTime? IntrvNextDt { get; set; }
+    private DateTime interviewDateTime = DateTime.Now;
+
+    private void InitializeInterviewTimes()
+    {
+        interviewTimes.Clear();
+        var startTime = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 10, 0, 0);
+        var endTime = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 20, 0, 0);
+
+        while (startTime <= endTime)
+        {
+            interviewTimes.Add(startTime);
+            startTime = startTime.AddMinutes(30);
+        }
+
+
+    }
+    private async Task LoadAssignedCandidatesAsync()
+    {
+        if (string.IsNullOrWhiteSpace(empCode))
+        {
+            assignedCandidates = new();
+            return;
+        }
+        if (interviewers == null || !interviewers.Any())
+        {
+            interviewers = await DbContext.intrvr.ToListAsync();
+        }
+
+        assignedCandidates = await (
+            from j in DbContext.JobApp
+            join p in DbContext.design on j.DesignId equals p.DesignId into designJoin
+            from p in designJoin.DefaultIfEmpty()
+            join c in DbContext.clPrc on j.PrcId equals c.PrcId into clPrcJoin
+            from c in clPrcJoin.DefaultIfEmpty()
+            join i in DbContext.Interview on j.JobId equals i.JobId into interviewJoin
+            from i in interviewJoin.DefaultIfEmpty()
+            where i != null && ((i.Intrvr == empCode && i.IntrvNext == null && i.IntrvActDt == null) || (i.IntrvNext != null && i.IntrvNext == empCode && i.IntrvActDt == null))
+            select new JobApplication
+                {
+                    JobId = j.JobId,
+                    Name = j.Name ?? string.Empty,
+                    MobileNo = j.MobileNo ?? string.Empty,
+                    EMail = j.EMail ?? string.Empty,
+                    Education = j.Education ?? string.Empty,
+                    Proficiencies = j.Proficiencies ?? new List<string>(),
+                    ProfileDescription = j.ProfileDescription ?? string.Empty,
+                    ResumeFilePath = j.ResumeFilePath ?? string.Empty,
+                    ApplicationDate = j.ApplicationDate,
+                    Status = j.Status ?? string.Empty,
+                    StatusDt = j.StatusDt,
+                    PrcId = j.PrcId,
+                    Intrvr = j.Intrvr ?? string.Empty,
+                    IntrvDt = j.IntrvDt,
+                    IntrvLocation = j.IntrvLocation ?? string.Empty,
+                    HrRemark = j.HrRemark ?? string.Empty,
+                    RefType = j.RefType ?? string.Empty,
+                    RefName = j.RefName ?? string.Empty,
+                    DesignId = j.DesignId,
+                    CurrentCTC = j.CurrentCTC ?? string.Empty,
+                    ExpectedCTC = j.ExpectedCTC ?? string.Empty,
+                    DesignName = p != null ? p.DesignName ?? string.Empty : string.Empty,
+                    Process = c != null ? c.WorkDescription ?? string.Empty : string.Empty,
+                    Intrvscore = i != null ? i.Intrvscore ?? 0 : 0,
+                    Intrvstatus = i != null ? i.Intrvstatus ?? 0 : 0,
+                    InterviewIID = i != null ? (int?)i.IID : null,
+                    IntrvNext=i!=null?i.IntrvNext??string.Empty:string.Empty,
+                    IntrvNextDt = i != null ? i.IntrvNextDt : null
+                }
+        ).ToListAsync();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                errorMessage = "Not authorized or EmpCode not found.";
+                assignedCandidates = new();
+                return;
+            }
+            interviewDateTime = DateTime.Now;
+            InitializeInterviewTimes();
+
+            await LoadAssignedCandidatesAsync();
+
+            // Load General questions
+            generalQuestions = await DbContext.interViewPattern
+                .Where(q => q.Category == "General")
+                .ToListAsync();
+
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading candidates: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    private string GetStatusText(int status)
+    {
+        return status switch
+        {
+            0 => "Pending",
+            1 => "Rejected",
+            2 => "Shortlist",
+            3 => "Next Interview",
+            4 => "Appointed"
+
+        };
+    }
+    private void OnSelectCandidate(JobApplication candidate, object checkedValue)
+    {
+        foreach (var c in assignedCandidates)
+            c.Selected = false;
+
+        candidate.Selected = (bool)checkedValue;
+        selectedCandidate = candidate.Selected ? candidate : null;
+    }
+    private async Task BackToList()
+    {
+        if (selectedCandidate != null)
+            selectedCandidate.Selected = false;
+        selectedCandidate = null;
+        await LoadAssignedCandidatesAsync();
+        StateHasChanged();
+
+    }
+
+    // Helper to get or create answer for a question
+    InterviewAnswer GetAnswer(InterViewPattern q)
+    {
+        var ans = answers.FirstOrDefault(a => a.question == q.Label);
+        if (ans == null)
+        {
+            ans = new InterviewAnswer { question = q.Label };
+            answers.Add(ans);
+        }
+        return ans;
+    }
+
+    // Handle dropdown change, update marks and recalculate total
+    void OnDropdownChanged(InterViewPattern q, string? value)
+    {
+        var ans = GetAnswer(q);
+        ans.Answer = q.Options?.FirstOrDefault(o => o.Mark.ToString() == value)?.Option ?? "";
+        ans.Marks = int.TryParse(value, out var m) ? m : 0;
+        CalculateTotalMarks();
+    }
+
+    // Calculate total marks for dropdown fields
+    void CalculateTotalMarks()
+    {
+        // Sum marks for all dropdown fields (Ty == 1)
+        int dropdownMarks = generalQuestions
+            .Where(q => q.Ty == 1)
+            .Select(q => answers.FirstOrDefault(a => a.question == q.Label)?.Marks ?? 0)
+            .Sum();
+
+        totalMarks = dropdownMarks;
+
+        // Save to Interview.Intrvscore if needed
+        interview.Intrvscore = totalMarks;
+    }
+
+    private DateTime? CombineDateAndTime(DateTime? date, string time)
+    {
+        if (date == null || string.IsNullOrEmpty(time))
+            return date;
+
+        if (DateTime.TryParseExact(time, "hh:mm tt", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedTime))
+        {
+            return date.Value.Date.Add(parsedTime.TimeOfDay);
+        }
+        return date;
+    }
+    async Task SaveInterview()
+    {
+        if (selectedCandidate == null)
+            return;
+
+        // If "Next Interview" is selected, always insert a new Interview record
+        if (selectedCandidate.Intrvstatus == 3)
+        {
+            var existingInterview = await DbContext.Interview
+                .FirstOrDefaultAsync(i => i.IID == selectedCandidate.InterviewIID && i.JobId == selectedCandidate.JobId);
+
+            if (existingInterview != null)
+            {
+                // Update existing interview
+                existingInterview.Intrvr = selectedCandidate.Intrvr;
+                existingInterview.IntrvDt = selectedCandidate.IntrvDt;
+                existingInterview.IntrvLocation = selectedCandidate.IntrvLocation;
+                existingInterview.Intrvscore = totalMarks;
+                existingInterview.Intrvstatus = selectedCandidate.Intrvstatus;
+                existingInterview.IntrvDetails = answers;
+                // existingInterview.IntrvNext = selectedCandidate.IntrvNext;
+                // existingInterview.IntrvNextDt = CombineDateAndTime(selectedCandidate.IntrvNextDt, selectedTime);
+                existingInterview.IntrvActDt = DateTime.Now;
+
+            }
+            var newInterview = new Interview
+                {
+                    PrcId = selectedCandidate.PrcId ?? 0,
+                    JobId = selectedCandidate.JobId,
+                    Intrvr = selectedCandidate.IntrvNext,
+                    IntrvDt = DateTime.Now,
+                    IntrvLocation = selectedCandidate.IntrvLocation,
+                    // Intrvscore = totalMarks,
+                    Intrvstatus = selectedCandidate.Intrvstatus,
+                    //IntrvDetails = answers,
+                    IntrvNext = selectedCandidate.IntrvNext,
+                    IntrvNextDt = CombineDateAndTime(selectedCandidate.IntrvNextDt, selectedTime),
+                    //IntrvActDt=DateTime.Now
+                };
+            DbContext.Interview.Add(newInterview);
+        }
+        else
+        {
+            // Try to find an existing interview for this JobId and PrcId
+            if (selectedCandidate.InterviewIID == null)
+                return;
+
+            var existingInterview = await DbContext.Interview
+                .FirstOrDefaultAsync(i => i.IID == selectedCandidate.InterviewIID && i.JobId == selectedCandidate.JobId);
+
+            if (existingInterview != null)
+            {
+                // Update existing interview
+                existingInterview.Intrvr = selectedCandidate.Intrvr;
+                existingInterview.IntrvDt = selectedCandidate.IntrvDt;
+                existingInterview.IntrvLocation = selectedCandidate.IntrvLocation;
+                existingInterview.Intrvscore = totalMarks;
+                existingInterview.Intrvstatus = selectedCandidate.Intrvstatus;
+                existingInterview.IntrvDetails = answers;
+                existingInterview.IntrvNext = selectedCandidate.IntrvNext;
+                existingInterview.IntrvNextDt = CombineDateAndTime(selectedCandidate.IntrvNextDt, selectedTime);
+                existingInterview.IntrvActDt = DateTime.Now;
+                
+                if (selectedCandidate != null && !string.IsNullOrWhiteSpace(selectedCandidate.CTC))
+                {
+                    var jobApp = await DbContext.JobApp.FirstOrDefaultAsync(j => j.JobId == selectedCandidate.JobId);
+                    if (jobApp != null)
+                    {
+                        jobApp.CTC = selectedCandidate.CTC;
+                        // await DbContext.SaveChangesAsync();
+                    }
+                }
+                // Insert into emp_SelfEntry if appointed
+                if (selectedCandidate.Intrvstatus == 4)
+                {
+                    // Check if already exists to avoid duplicates (optional)
+                    var exists = await DbContext.emp_SelfEntry
+                        .AnyAsync(e => e.Mobileno == selectedCandidate.MobileNo);
+
+                    if (!exists)
+                    {
+                        var empEntry = new Emp_SelfEntry
+                            {
+                                EmpName = selectedCandidate.Name,
+                                Mobileno = selectedCandidate.MobileNo,
+                                DesignId = selectedCandidate.DesignId,
+                                PostingCity = selectedCandidate.IntrvLocation,
+                                PrcId=selectedCandidate.PrcId
+                            };
+                        DbContext.emp_SelfEntry.Add(empEntry);
+                        await DbContext.SaveChangesAsync();
+                    }
+                }
+
+            }
+            else
+            {
+                // Insert if not found (fallback)
+                var newInterview = new Interview
+                    {
+                        PrcId = selectedCandidate.PrcId ?? 0,
+                        JobId = selectedCandidate.JobId,
+                        Intrvr = selectedCandidate.Intrvr,
+                        IntrvDt = selectedCandidate.IntrvDt,
+                        IntrvLocation = selectedCandidate.IntrvLocation,
+                        Intrvscore = totalMarks,
+                        Intrvstatus = selectedCandidate.Intrvstatus,
+                        IntrvDetails = answers,
+                        IntrvNext = selectedCandidate.IntrvNext,
+                        IntrvNextDt = CombineDateAndTime(selectedCandidate.IntrvNextDt, selectedTime),
+                        IntrvActDt = DateTime.Now
+                    };
+                DbContext.Interview.Add(newInterview);
+            }
+        }
+
+        await DbContext.SaveChangesAsync();
+        errorMessage = "Interview saved successfully!";
+        await BackToList();
+    }
+
+    // Interview model (bind this to your form)
+    Interview interview = new();
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Fresh" => "bg-primary",
+            "Interview Called" => "bg-info",
+            "Interviewed" => "bg-success",
+            "Discarded" => "bg-danger",
+            _ => "bg-secondary",
+        };
+    }
+}

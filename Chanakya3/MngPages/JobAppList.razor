@@ -1,0 +1,777 @@
+﻿@page "/JobApplist"
+@layout HomeLayout
+@using Chanakya3.Data
+@inject Chanakya3.Data.DbCntx DbContext
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<div class="container-fluid mt-3">
+    <h3 class="mb-4 text-primary">Job Application List for Recruit</h3>
+
+    <div class="card mb-4 shadow-sm fnt-75">
+        <div class="card-body">
+            <h5 class="card-title">Filter Applications</h5>
+            <div class="row g-3 ">
+                @* Using g-3 for gutter spacing *@
+                <div class="col-md-3 col-sm-6 fnt-75">
+                    <label for="startDate" class="form-label">Start Date:</label>
+                    <input type="date" id="startDate" @bind="startDate" class="form-control" />
+                </div>
+                <div class="col-md-3 col-sm-6 fnt-75">
+                    <label for="endDate" class="form-label">End Date:</label>
+                    <input type="date" id="endDate" @bind="endDate" class="form-control" />
+                </div>
+                <div class="col-md-3 col-sm-6 fnt-75">
+                    <label for="interviewStatus" class="form-label">Interview Status:</label>
+                    <InputSelect id="interviewStatus" @bind-Value="selectedInterviewStatus" class="form-select">
+                        <option value="">Select Status</option>
+                        <option value="Fresh">Fresh</option>
+                        <option value="Interview Called">Interview Called</option>
+                        <option value="Interviewed">Interviewed</option>
+                        <option value="Discarded">Discarded</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-3 col-sm-6 fnt-75">
+                    <label for="process" class="form-label">Process:</label>
+                    <InputSelect id="process" @bind-Value="selectedProcess" class="form-select">
+                        <option value="">Select Process</option>
+                        @if (clients != null)
+                        {
+                            @foreach (var client in clients)
+                            {
+                                <option value="@client.CLID">@client.ClientName</option>
+                            }
+                        }
+                    </InputSelect>
+                </div>
+            </div>
+            <div class="mt-4 d-flex flex-wrap gap-2">
+                @* Using d-flex, flex-wrap, and gap-2 for buttons *@
+                <button @onclick="FilterJobApplications" class="btn btn-primary">Filter</button>
+                <button @onclick="HandleSelectedApplications" class="btn btn-danger">Discard</button>
+                <button class="btn btn-success" @onclick="OpenSelectedModel">Add To List</button>
+                <button class="btn btn-info" @onclick="OpenInterviewModal">Schedule Interview</button>
+                <button class="btn btn-success">Schedule Candidate Email/SMS</button>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <p class="text-info"><em>Loading job applications...</em></p>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @errorMessage
+        </div>
+    }
+    else if (filteredJobApplications == null || filteredJobApplications.Count == 0)
+    {
+        <div class="alert alert-warning" role="alert">
+            No job applications found matching your criteria.
+        </div>
+    }
+    else
+    {
+        @* BEGIN: Table Scroll Container *@
+        <div class="table-scroll-container">
+            <table class="table table-striped table-hover table-bordered fnt-75">
+                @* Added table-bordered for better visual separation *@
+                <thead class="table-dark sticky-top">
+                    @* Added sticky-top to keep header visible during scroll *@
+                    <tr>
+                        <th class="text-center">Select</th>
+                        <th>Name</th>
+                        <th>Mobile No</th>
+                        <th>Email</th>
+                        <th>Education</th>
+                        <th>Proficiencies</th>
+                        <th>Profile Description</th>
+                        <th>Resume</th>
+                        <th>Application Date</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var job in filteredJobApplications)
+                    {
+                        <tr>
+                            <td class="text-center">
+                                <input type="checkbox" @bind="job.Selected" class="form-check-input" />
+                            </td>
+                            <td>@job.Name</td>
+                            <td>@job.MobileNo</td>
+                            <td>@job.EMail</td>
+                            <td>@job.Education</td>
+                            <td>
+                                @if (job.Proficiencies != null && job.Proficiencies.Any())
+                                {
+                                    @string.Join(", ", job.Proficiencies)
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                            <td>@job.ProfileDescription</td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(job.ResumeFilePath))
+                                {
+                                    <a href="@job.ResumeFilePath" target="_blank" class="btn btn-sm btn-outline-primary fnt-75">Open Resume</a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">N/A</span>
+                                }
+                            </td>
+                            <td>@job.ApplicationDate.ToString("dd-MM-yyyy")</td>
+                            <td><span class="badge @GetStatusBadgeClass(job.Status)">@job.Status</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @* END: Table Scroll Container *@
+    }
+
+</div>
+@* Interview Modal (No changes here, remains the same as previous response) *@
+@if (showModal)
+{
+    <div class="modal d-block" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">Schedule Interview</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseModal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="process" class="form-label">Process</label>
+                                <select id="process" @bind="IntrvrPrcId" disabled class="form-select">
+                                    <option value="">Select Process</option>
+                                    @foreach (ClPrc ClPrc in clPrc)
+                                    {
+                                        <option value="@ClPrc.PrcId">@ClPrc.WorkDescription</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="interviewer" class="form-label">Interviewer</label>
+                                <select id="interviewer" @bind="selectedInterviewer" class="form-select">
+                                    <option value="">Select Interviewer</option>
+                                    @foreach (var interviewer in interviewers)
+                                    {
+                                        <option value="@interviewer.EmpCode">@interviewer.EmpName</option>
+                                    }
+                                </select>
+
+
+                            </div>
+                            <div class="col-md-6">
+                                <label for="location" class="form-label">Location</label>
+                                <select id="location" @bind="selectedBranch" disabled class="form-select">
+                                    <option value="">Select Branch</option>
+                                    @foreach (Branch br in branch)
+                                    {
+                                        <option value="@br.BranchName">@br.BranchName</option>
+                                    }
+                                </select>
+
+                            </div>
+                            <div class="col-md-3">
+                                <label for="datetime" class="form-label">Date</label>
+                                <InputDate id="datetime" @bind-Value="interviewDateTime" TValue="DateTime" Min="@DateTime.Now" Max="@DateTime.Now.AddDays(30)" class="form-control" />
+                            </div>
+                            <div class="col-md-3">
+                                <label for="time" class="form-label">Time</label>
+                                <select id="time" @bind="selectedTime" class="form-select">
+                                    <option value="">Select Time</option>
+                                    @foreach (var time in interviewTimes)
+                                    {
+                                        <option value="@time.ToString("hh:mm tt")">@time.ToString("hh:mm tt")</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SubmitInterview">Schedule</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop fade show"></div>
+}
+
+@* Add To List Modal (No changes here, remains the same as previous response) *@
+@if (selectModal)
+{
+    <div class="modal d-block" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title">HR Selected Candidate for Ops</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseselectModal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="process" class="form-label">Process</label>
+                                <select id="process" @bind="PrcId" class="form-select">
+                                    <option value="">Select Process</option>
+                                    @foreach (ClPrc ClPrc in clPrc)
+                                    {
+                                        <option value="@ClPrc.PrcId">@ClPrc.WorkDescription</option>
+                                    }
+                                </select>
+                            </div>
+                            @* <div class="col-md-3">
+                                <label for="interviewer" class="form-label">Interviewer</label>
+                                <select id="interviewer" @bind="selectedInterviewer" class="form-select">
+                                    <option value="">Select Interviewer</option>
+                                    @foreach (var interviewer in interviewers)
+                                    {
+                                        <option value="@interviewer.EmpCode">@interviewer.EmpName</option>
+                                    }
+                                </select>
+                            </div> *@
+                            <div class="col-md-6">
+                                <label for="location" class="form-label">Location</label>
+                                <select id="location" @bind="selectedBranch" class="form-select">
+                                    <option value="">Select Branch</option>
+                                    @foreach (Branch br in branch)
+                                    {
+                                        <option value="@br.BranchName">@br.BranchName</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="designation" class="form-label">Designation:</label>
+                                <select id="designation" @bind="selectdesignId" class="form-select">
+                                    <option value="">Select designations</option>
+                                    @foreach (var des in designations)
+                                    {
+                                        <option value="@des.DesignId">@des.DesignName</option>
+                                    }
+                                </select>
+
+                            </div>
+                            <div class="col-md-6">
+                                <label for="InterviewType" class="form-label">InterviewType</label>
+                                <select id="InterviewType" @bind="selectedInterviewType" class="form-select">
+                                    <option value="">Select InterviewType</option>
+                                    @foreach (var intervieweType in interViewPattern)
+                                    {
+                                        <option value="@intervieweType.IPId">@intervieweType.Category</option>
+                                    }
+                                </select>
+                            </div>
+                            @* <div class="col-md-3">
+                                <label class="form-label" for="datetime">Date</label>
+                                <InputDate id="datetime" @bind-Value="interviewDateTime" TValue="DateTime" Min="@DateTime.Now" Max="@DateTime.Now.AddDays(30)" class="form-control" />
+                            </div>
+                            <div class="col-md-3">
+                                <label for="time" class="form-label">Time</label>
+                                <select id="time" @bind="selectedTime" class="form-select">
+                                    <option value="">Select Time</option>
+                                    @foreach (var time in interviewTimes)
+                                    {
+                                        <option value="@time.ToString("hh:mm tt")">@time.ToString("hh:mm tt")</option>
+                                    }
+                                </select>
+                            </div> *@
+                            <div class="col-md-6">
+                                Status:
+                                <select class="form-select" @bind="Hrstatus">
+                                    <option value="Select">Select HrStatus</option>
+                                    <option value="Rejected">Rejected</option>
+                                    <option value="Interview Called">Interview Called</option>
+                                </select>
+                            </div>
+                            @* <div class="col-3">
+                                <label for="remark" class="form-label">CTC</label>
+                                <InputText class="form-control" @bind-Value="CTC" rows="3" />
+                            </div> *@
+                            <div class="col-md-6">
+                               Language
+                                <select id="language" @bind="selectedLanguage" class="form-select">
+                                    <option value="">Select Language</option>
+                                    @foreach (var lang in indianLanguages)
+                                    {
+                                        <option value="@lang">@lang</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label for="remark" class="form-label">Remark</label>
+                                <InputTextArea class="form-control" @bind-Value="HrRemark" rows="3" />
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseselectModal">Cancel</button>
+                    <button type="button" class="btn btn-success" @onclick="SelectedInterview">Selected</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop fade show"></div>
+}
+
+
+@code {
+    private List<JobApplication> jobApplications;
+    private List<JobApplication> filteredJobApplications;
+    private List<Client> clients;
+    private string errorMessage;
+    private bool isLoading = true;
+    private DateTime? startDate;
+    private DateTime? endDate;
+    private string selectedInterviewStatus;
+    private string selectedInterviewType;
+    private int selectedProcess;
+    private bool _checkedAuth = false;
+    private string empCode;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_checkedAuth)
+        {
+            _checkedAuth = true;
+            empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            if (string.IsNullOrWhiteSpace(empCode))
+            {
+                NavigationManager.NavigateTo("/login", forceLoad: true);
+                return;
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            jobApplications = await DbContext.JobApp.ToListAsync();
+            clients = await DbContext.Client.ToListAsync();
+
+            if (jobApplications == null)
+            {
+                errorMessage = "Job applications could not be loaded (null).";
+                Console.WriteLine(errorMessage);
+                return;
+            }
+            if (clients == null)
+            {
+                errorMessage = "Clients could not be loaded (null).";
+                Console.WriteLine(errorMessage);
+                return;
+            }
+
+            foreach (var job in jobApplications)
+            {
+                if (job.Proficiencies == null)
+                {
+                    Console.WriteLine($"JobId: {job.JobId} has null Proficiencies. Initializing to empty list.");
+                    job.Proficiencies = new List<string>();
+                }
+                // Ensure CurrentCTC and ExpectedCTC are initialized if they can be null in your JobApplication model
+                // This prevents NullReferenceExceptions if they are used without being set.
+                // Example:
+                // job.CurrentCTC ??= 0; // If they are nullable decimals/ints
+                // job.ExpectedCTC ??= 0;
+            }
+
+            foreach (var job in jobApplications)
+            {
+                Console.WriteLine($"JobId: {job?.JobId}, ApplicationDate: {job?.ApplicationDate}");
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading job applications: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" Inner Exception: {ex.InnerException.Message}";
+            }
+            Console.WriteLine(errorMessage);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task FilterJobApplications()
+    {
+        try
+        {
+            isLoading = true;
+            errorMessage = string.Empty;
+
+            filteredJobApplications = await DbContext.GetFilteredJobApplicationsAsync(
+                startDate,
+                endDate,
+                selectedInterviewStatus,
+                selectedProcess > 0 ? selectedProcess : (int?)null
+            );
+
+            if (filteredJobApplications.Count == 0)
+            {
+                errorMessage = "No job applications found.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error filtering job applications: {ex.Message}";
+            Console.WriteLine(errorMessage);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleSelectedApplications()
+    {
+        var selectedApplications = filteredJobApplications.Where(job => job.Selected).ToList();
+        if (selectedApplications.Count == 0)
+        {
+            errorMessage = "Please select at least one job application to discard.";
+            return;
+        }
+        try
+        {
+            foreach (var job in selectedApplications)
+            {
+                job.Status = "Discarded";
+                job.StatusDt = DateTime.Now;
+            }
+
+            await DbContext.SaveChangesAsync();
+            await FilterJobApplications();
+            errorMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error discarding selected job applications: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" Inner Exception: {ex.InnerException.Message}";
+            }
+            Console.WriteLine(errorMessage);
+        }
+    }
+
+    private bool selectModal = false;
+    private bool showModal = false;
+    private List<ClPrc> clPrc;
+    private List<Intrvr> interviewers;
+    private List<Branch> branch;
+    private List<InterViewPattern> interViewPattern;
+    private List<Design> designations = new List<Design>();
+    private int? IntrvrPrcId;
+    private int? PrcId;
+    private string selectedInterviewer;
+    private string selectedBranch;
+    private int? selectdesignId;
+    private string selectdesign;
+    private string selectedTime;
+    private DateTime interviewDateTime = DateTime.Now;
+    private List<DateTime> interviewTimes = new List<DateTime>();
+    private string HrRemark { get; set; }
+    private string CTC { get; set; }
+    private string Hrstatus { get; set; }
+    private JobApplication selectedCandidate;
+    private Branch selectedBranchObj;
+    private ClPrc selectedPrcObj;
+    private string selectedLanguage;
+
+    private void InitializeInterviewTimes()
+    {
+        interviewTimes.Clear();
+        var startTime = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 10, 0, 0);
+        var endTime = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 20, 0, 0);
+
+        while (startTime <= endTime)
+        {
+            interviewTimes.Add(startTime);
+            startTime = startTime.AddMinutes(30);
+        }
+
+
+    }
+    private List<string> indianLanguages = new()
+        {
+            "Hindi",
+            "Bengali",
+            "Telugu",
+            "Marathi",
+            "Tamil",
+            "English",
+            "Gujarati",
+            "Kannada",
+            "Odia",
+            "Malayalam",
+            "Punjabi",
+            "Assamese"
+        };
+
+
+
+    private async Task OpenSelectedModel()
+    {
+        var selectedApplications = filteredJobApplications?.Where(job => job.Selected).ToList();
+        if (selectedApplications == null || !selectedApplications.Any())
+        {
+            errorMessage = "Please select at least one job application to add to list.";
+            return;
+        }
+        // Prevent opening modal if any selected candidate is discarded
+        if (selectedApplications.Any(job => job.Status == "Discarded"))
+        {
+            errorMessage = "You cannot proceed with a discarded candidate.";
+            return;
+        }
+
+        try
+        {
+            if (clPrc == null || !clPrc.Any())
+            {
+                clPrc = await DbContext.GetClPrc();
+            }
+            if (interviewers == null || !interviewers.Any())
+            {
+                interviewers = await DbContext.intrvr.ToListAsync();
+			}
+            if (branch == null || !branch.Any())
+            {
+                string qry = "SELECT * FROM Branch WHERE Discon = 0 and BrId in (select BrId from dbo.SecBrId({0}, {1}, {2})) ORDER BY BranchName";
+
+                var p1 = DBNull.Value; // null for first parameter
+                var p2 = empCode ?? (object)DBNull.Value;
+                var p3 = 1; //SecId
+                branch = await DbContext.branch.FromSqlRaw(qry, p1, p2, p3).ToListAsync();
+
+                // branch = await DbContext.branch
+                // .Where(b => b.discon == false)
+                // .OrderBy(b => b.BranchName)
+                // .ToListAsync();
+
+            }
+            if (interViewPattern == null || !interViewPattern.Any())
+            {
+                interViewPattern = await DbContext.interViewPattern
+                .GroupBy(p => p.Category)
+                .Select(g => g.First())
+                .ToListAsync();
+            }
+            if (designations == null || !designations.Any())
+            {
+                designations = await DbContext.design
+                .Where(d => d.DesignName != null) // Filter out nulls
+                .OrderBy(d => d.DesignName)
+                .ToListAsync();
+            }
+            interviewDateTime = DateTime.Now;
+            InitializeInterviewTimes();
+
+            selectModal = true;
+            errorMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error Loading DDL: {ex.Message}  {ex.StackTrace}";
+        }
+    }
+
+    private async Task OpenInterviewModal()
+    {
+        var selectedApplications = filteredJobApplications?.Where(job => job.Selected).ToList();
+        if (selectedApplications == null || !selectedApplications.Any())
+        {
+            errorMessage = "Please select at least one job application to schedule an interview.";
+            return;
+        }
+        selectedCandidate = selectedApplications.First();
+
+        try
+        {
+            if (clPrc == null || !clPrc.Any())
+            {
+                clPrc = await DbContext.GetClPrc();
+            }
+            if (selectedCandidate != null)
+            {
+                clPrc = clPrc.Where(c => c.PrcId == selectedCandidate.PrcId).ToList();
+                selectedCandidate = selectedApplications.First();
+                selectedPrcObj = clPrc.FirstOrDefault(c => c.PrcId == selectedCandidate?.PrcId);
+
+                // Optionally, set the dropdown value
+                IntrvrPrcId = selectedPrcObj?.PrcId;
+            }
+            if (interviewers == null || !interviewers.Any())
+            {
+                interviewers = await DbContext.intrvr.ToListAsync();
+            }
+            if (branch == null || !branch.Any())
+            {
+                branch = await DbContext.branch.ToListAsync();
+
+            }
+            if (selectedCandidate != null)
+            {
+                branch = branch.Where(b => b.BranchName == selectedCandidate.IntrvLocation).ToList();
+                selectedCandidate = selectedApplications.First();
+                selectedBranchObj = branch.FirstOrDefault(b => b.BranchName == selectedCandidate?.IntrvLocation);
+
+                // Optionally, set the dropdown value
+                selectedBranch = selectedBranchObj?.BranchName;
+            }
+            interviewDateTime = DateTime.Now;
+            InitializeInterviewTimes();
+
+
+
+            showModal = true;
+            errorMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error Loading DDL: {ex.Message}  {ex.StackTrace}";
+        }
+    }
+
+    private void CloseselectModal()
+    {
+        selectModal = false;
+        errorMessage = string.Empty;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        errorMessage = string.Empty;
+    }
+
+    private DateTime CombineDateAndTime(DateTime date, string time)
+    {
+        if (string.IsNullOrEmpty(time))
+        {
+            throw new ArgumentException("Time cannot be null or empty");
+        }
+
+        if (DateTime.TryParseExact(time, "hh:mm tt", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedTime))
+        {
+            return date.Date.Add(parsedTime.TimeOfDay);
+        }
+
+        throw new ArgumentException($"Invalid time format: {time}. Expected format is 'hh:mm tt'.");
+    }
+
+    private async Task SelectedInterview()
+    {
+        try
+        {
+            var selectedApplications = filteredJobApplications.Where(job => job.Selected).ToList();
+            if (selectedApplications.Count == 0)
+            {
+                errorMessage = "No job applications selected for this action.";
+                return;
+            }
+
+            foreach (var job in selectedApplications)
+            {
+                job.Status = Hrstatus; // Or a more appropriate status like "Added to Ops List"
+                job.StatusDt = DateTime.Now;
+                job.PrcId = PrcId;
+                job.Intrvr = empCode; //selectedInterviewer;
+                job.DesignId = selectdesignId;
+                job.IntrvDt =DateTime.Now;// CombineDateAndTime(interviewDateTime, selectedTime);
+                job.IntrvLocation = selectedBranch;
+                job.HrRemark = HrRemark;
+                job.CTC = string.Empty;
+                job.Lang = selectedLanguage;
+            }
+            await DbContext.SaveChangesAsync();
+            selectModal = false;
+            await FilterJobApplications();
+            Console.WriteLine("Selected applications updated successfully.");
+            errorMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error updating selected applications: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" Inner Exception: {ex.InnerException.Message}";
+            }
+            Console.WriteLine(errorMessage);
+        }
+    }
+
+    private async Task SubmitInterview()
+    {
+        try
+        {
+            var selectedApplications = filteredJobApplications.Where(job => job.Selected).ToList();
+            if (selectedApplications.Count == 0)
+            {
+                errorMessage = "No job applications selected to schedule an interview.";
+                return;
+            }
+
+            foreach (var job in selectedApplications)
+            {
+                var interview = new Interview
+                    {
+                        PrcId = IntrvrPrcId,
+                        JobId = job.JobId,
+                        Intrvr = selectedInterviewer,
+                        IntrvDt = CombineDateAndTime(interviewDateTime, selectedTime),
+                        IntrvLocation = selectedBranch,
+                    };
+                DbContext.Interview.Add(interview);
+
+                job.Status = "Interview Called";
+                job.StatusDt = DateTime.Now;
+            }
+
+            await DbContext.SaveChangesAsync();
+            showModal = false;
+            await FilterJobApplications();
+            Console.WriteLine("Interviews scheduled successfully.");
+            errorMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error scheduling interviews: {ex.Message}";
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" Inner Exception: {ex.InnerException.Message}";
+            }
+            Console.WriteLine(errorMessage);
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Fresh" => "bg-primary",
+            "Interview Called" => "bg-info",
+            "Interviewed" => "bg-success",
+            "Discarded" => "bg-danger",
+            _ => "bg-secondary",
+        };
+    }
+}

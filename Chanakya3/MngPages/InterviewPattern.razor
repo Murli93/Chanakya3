@@ -1,0 +1,313 @@
+﻿@page "/interviewPattern"
+@layout HomeLayout
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+@inject Chanakya3.Data.DbCntx DbContext
+@using Chanakya3.Data
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+
+<h3>Manage Interview Patterns</h3>
+<br />
+
+@if (!isAddingCategory && selectedCategory == null)
+{
+
+	<h5>Existing Categories</h5>
+
+	<div class="frm bx">
+		@foreach (var category in interviewCategories)
+		{
+			<div class="frm-20 bx">
+				@category.Category
+			</div>
+			<div class="frm-10">
+				<button @onclick="() => LoadCategory(category.Category)">Edit</button>
+			</div>
+		}
+	</div>
+
+	<button @onclick="StartAddingCategory">Add Category</button>
+}
+
+@if (isAddingCategory)
+{
+	<EditForm Model="@newCategory">
+		<DataAnnotationsValidator />
+
+		<label>Category Name:</label>
+		<InputText @bind-Value="newCategory.Category" required />
+
+		<h4>Labels</h4>
+		@foreach (var label in newCategory.Labels)
+		{
+			<div class="frm">
+				<div class="frm-05">
+					<label>Label:</label>
+				</div>
+				<div class="frm-30">
+					<InputText class="frm-100" @bind-Value="label.Label" required />
+				</div>
+
+				<div class="frm-05">
+					<label>Type:</label>
+				</div>
+				<div class="frm-10">
+					<InputSelect class="frm-100" @bind-Value="label.Ty">
+						<option value="0">Text Field</option>
+						<option value="1">DDL Entry</option>
+					</InputSelect>
+				</div>
+
+				<div class="frm-10">
+					<label>Max. Mark:</label>
+				</div>
+				<div class="frm-10">
+					<InputNumber class="frm-100" @bind-Value="label.Maxmark" />
+				</div>
+				<br />
+
+				<div class="frm-100">
+					@if (label.Ty == 1)
+					{
+						<p class="frm-100">Options</p>
+						<table>
+							<thead>
+								<tr><th>Option</th><th>Mark</th><th>Actions</th></tr>
+							</thead>
+							<tbody>
+								@foreach (var option in label.Options ?? new List<DDLOption>())
+								{
+									<tr>
+										<td><InputText @bind-Value="option.Option" /></td>
+										<td><InputNumber @bind-Value="option.Mark" /></td>
+										<td><button @onclick="() => RemoveOption(label, option)">Remove</button></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+						<button @onclick="() => AddOption(label)">Add Option</button>
+					}
+				</div>
+
+				<div class="frm-100">
+					<button @onclick="() => RemoveLabel(label)">Remove Label</button>
+				</div>
+			</div>
+			<hr />
+		}
+		<br />
+		<div class="frm">
+			<div class="frm-25">
+				<button @onclick="AddLabel">Add Label</button>
+			</div>
+			<div class="frm-25">
+				<button type="submit" @onclick="cancelReset">Cancel Edit</button>
+			</div>
+			<div class="frm-25">
+				<button type="submit" @onclick="SaveCategory">Save Category</button>
+			</div>
+		</div>
+	</EditForm>
+}
+
+@if (selectedCategory != null)
+{
+	<h4>Editing Category: @selectedCategory.Category</h4>
+
+	<EditForm Model="@selectedCategory">
+		<DataAnnotationsValidator />
+
+		<h4>Labels</h4>
+		@foreach (var label in selectedCategory.Labels)
+		{
+			<div class="frm">
+				<div class="frm-05">
+					<label>Label:</label>
+				</div>
+
+				<div class="frm-30">
+					<InputText class="frm-100" @bind-Value="label.Label" required />
+				</div>
+
+				<div class="frm-05">
+					<label>Type:</label>
+				</div>
+				<div class="frm-10">
+					<InputSelect class="frm-100" @bind-Value="label.Ty">
+						<option value="0">Text Field</option>
+						<option value="1">DDL Entry</option>
+					</InputSelect>
+				</div>
+
+				<div class="frm-10">
+					<label>Max. Mark:</label>
+				</div>
+				<div class="frm-10">
+					<InputNumber class="frm-100" @bind-Value="label.Maxmark" />
+				</div>
+				<br />
+
+				<div class="frm-100">
+					@if (label.Ty == 1)
+					{
+						<p class="frm-100">Options</p>
+						<table>
+							<thead>
+								<tr><th>Option</th><th>Mark</th><th>Actions</th></tr>
+							</thead>
+							<tbody>
+								@foreach (var option in label.Options ?? new List<DDLOption>())
+								{
+									<tr>
+										<td><InputText @bind-Value="option.Option" /></td>
+										<td><InputNumber @bind-Value="option.Mark" /></td>
+										<td><button @onclick="() => RemoveOption(label, option)">Remove</button></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+						<button @onclick="() => AddOption(label)">Add Option</button>
+					}
+				</div>
+				<br />
+				<div class="frm-100">
+					<button @onclick="() => RemoveLabelUpd(label)">Remove Label</button>
+				</div>
+			</div>
+			<hr />
+		}
+		<br />
+		<div class="frm">
+			<div class="frm-25">
+				<button @onclick="AddLabelUpd">Add Label</button>
+			</div>
+			<div class="frm-25">
+				<button @onclick="cancelReset">Cancel Edit</button>
+			</div>
+			<div class="frm-25">
+				<button @onclick="UpdateCategory">Update Category</button>
+			</div>
+		</div>
+	</EditForm>
+}
+
+@code {
+	private List<CategoryGroup> interviewCategories = new();
+	private CategoryGroup? selectedCategory = null;
+	private CategoryGroup newCategory = new();
+	private bool isAddingCategory = false;
+	private bool _checkedAuth = false;
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (!_checkedAuth)
+		{
+			_checkedAuth = true;
+			var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+			if (string.IsNullOrWhiteSpace(empCode))
+			{
+				NavigationManager.NavigateTo("/login", forceLoad: true);
+				return;
+			}
+		}
+	}
+
+	protected override async Task OnInitializedAsync()
+	{
+		
+		interviewCategories = await DbContext.interViewPattern
+			.GroupBy(p => p.Category)
+			.Select(g => new CategoryGroup
+				{
+					Category = g.Key,
+					Labels = g.ToList()
+				})
+			.ToListAsync();
+	}
+
+
+	private void StartAddingCategory()
+	{
+		isAddingCategory = true;
+		newCategory = new CategoryGroup();
+	}
+
+	private async Task SaveCategory()
+	{
+		foreach (var label in newCategory.Labels)
+		{
+			DbContext.interViewPattern.Add(label);
+		}
+		await DbContext.SaveChangesAsync();
+		interviewCategories.Add(newCategory);
+		newCategory = new();
+		isAddingCategory = false;
+	}
+	private void cancelReset()
+	{
+		isAddingCategory = false;
+		newCategory = new();
+		selectedCategory = null;
+	}
+
+	private async Task LoadCategory(string category)
+	{
+		selectedCategory = await DbContext.interViewPattern
+			.Where(p => p.Category == category)
+			.GroupBy(p => p.Category)
+			.Select(g => new CategoryGroup
+				{
+					Category = g.Key,
+					Labels = g.ToList()
+				})
+			.FirstOrDefaultAsync();
+	}
+
+	private async Task UpdateCategory()
+	{
+		foreach (var label in selectedCategory.Labels)
+		{
+			DbContext.interViewPattern.Update(label);
+		}
+		await DbContext.SaveChangesAsync();
+		selectedCategory = null;
+	}
+
+	private void AddLabel()
+	{
+		newCategory.Labels.Add(new InterViewPattern { Category = newCategory.Category, Label = "", Ty = 0, Maxmark = 0 });
+	}
+
+	private void RemoveLabel(InterViewPattern label)
+	{
+		newCategory.Labels.Remove(label);
+	}
+
+	private void AddLabelUpd()
+	{
+		if (selectedCategory != null)
+		{
+			selectedCategory.Labels.Add(new InterViewPattern { Category = selectedCategory.Category, Label = "", Ty = 0, Maxmark = 0 });
+		}
+	}
+	private void RemoveLabelUpd(InterViewPattern label)
+	{
+		if (selectedCategory != null)
+		{
+			selectedCategory.Labels.Remove(label);
+		}
+	}
+	private void AddOption(InterViewPattern label)
+	{
+		if (label.Options == null)
+			label.Options = new List<DDLOption>();
+
+		label.Options.Add(new DDLOption { Option = "", Mark = 0 });
+	}
+
+	private void RemoveOption(InterViewPattern label, DDLOption option)
+	{
+		label.Options?.Remove(option);
+	}
+}

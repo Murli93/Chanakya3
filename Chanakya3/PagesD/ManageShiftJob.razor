@@ -1,0 +1,376 @@
+﻿@page "/ManageShiftJob"
+@using Chanakya3.Data
+@layout HomeLayout
+@inject Chanakya3.Data.DbCntx DbCntx
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+@* <div class="page-header mb-4">
+    <div class="row">
+        <div class="col-sm-12">
+            <h5 class="page-title">Manage Shift & WeekOff</h5>
+        </div>
+    </div>
+</div> *@
+<div class="card filter-card mb-4 shadow-sm" style="margin-top:5px">
+    <div class="card-body">
+        <h5 class="page-title">Manage Shift & WeekOff</h5>
+            <div class="row g-3 align-items-end">
+                <div class="col-sm-3 col-md-3 col-lg-3">
+                    <div class="input-block mb-0 form-focus">
+                    <label for="rosterType" class="block text-sm font-semibold text-gray-700 mb-1">Roster Type:</label>
+                    <select id="rosterType" @bind="selectedRosterType" class="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
+                        <option value="0">--Select--</option>
+                        <option value="1">Shift</option>
+                        <option value="2">WeekOff</option>
+                    </select>
+                    </div>
+                </div>
+            @if (selectedRosterType == "1")
+            {
+                <div class="col-sm-3 col-md-3 col-lg-3">
+                    <div class="input-block mb-0 form-focus select-focus">
+                        <label for="shiftTime" class="block text-sm font-semibold text-gray-700 mb-1">Shift Time:</label>
+                        <select id="shiftTime" @bind="selectedShift" class="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
+                            @if (shifts != null)
+                            {
+                                @foreach (var shift in shifts)
+                                {
+                                    <option value="@shift.ShiftId">@shift.ShiftName</option>
+                                }
+                            }
+
+                        </select>
+                    </div>
+                </div>
+            }
+            else if (selectedRosterType == "2")
+            {
+                <div class="col-sm-3 col-md-3 col-lg-3">
+                    <div class="input-block mb-0 form-focus">
+                        <label for="weekOff" class="block text-sm font-semibold text-gray-700 mb-1">WeekOff:</label>
+                        <select id="weekOff" @bind="selectedWeekOff" class="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors">
+                            @if (weekOffs != null)
+                            {
+                                @foreach (var weekOffDay in weekOffs)
+                                {
+                                    <option value="@weekOffDay.ItemId">@weekOffDay.ItemText</option>
+                                }
+                            }
+
+                        </select>
+                    </div>
+                </div>
+            }
+                
+                
+            <div class="col-sm-3 col-md-3 col-lg-3">
+                <div class="input-block mb-0 form-focus">
+                    <label for="effectiveDate" class="block text-sm font-semibold text-gray-700 mb-1">Effective Date:</label>
+                    <input type="date" @bind="effectiveDate" min="@DateTime.Today.ToString("yyyy-MM-dd")"   class="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors" />
+                </div>
+            </div>
+                <div class="col-sm-3 col-md-auto col-lg-2">
+                    <div class="d-grid">
+                    <button type="button" class="btn btn-primary add-btn w-100" @onclick="UpdateShifts" disabled="@isRaisingException">
+                            @if (isRaisingException)
+                            {
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                <span class="ms-2">Updating...</span>
+                            }
+                            else
+                            {
+                                <span><i class="fas fa-paper-plane me-2"></i>Update</span>
+                            }
+                        </button>
+                   
+                    </div>
+                </div>
+            </div>
+ 
+        @if (!string.IsNullOrEmpty(raiseMessage))
+        {
+            <div class="alert @(raiseMessageSuccess ? "alert-success" : "alert-danger") mt-3" role="alert">
+                @raiseMessage
+            </div>
+        }
+    </div>
+</div>
+<div class="row">
+    <div class="col-lg-12">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="card-title mb-0">Team Roster</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover custom-table mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>
+                                    <input type="checkbox" @bind="selectAll" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
+                                </th>
+                                <th>Empcode</th>
+                                <th>EmpName</th>
+                                <th>ShiftName</th>
+                                <th>WeekOff</th>
+                                <th>NextShiftDt</th>
+                                <th>NextShift</th>
+                                <th>NextWeekOff</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-gray-700 text-sm divide-y divide-gray-200">
+                            @if (employees != null)
+                            {
+                                @foreach (var emp in employees)
+                                {
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="py-3 px-6 text-center">
+                                            <input type="checkbox" @bind="emp.IsSelected" class="form-checkbox h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500" />
+                                        </td>
+                                        <td>@emp.Empcode</td>
+                                        <td>@emp.EmpName</td>
+                                        <td>@emp.ShiftName</td>
+                                        <td>@emp.WeekOff</td>
+                                        <td>
+                                            @(emp.NextShiftDt.HasValue? emp.NextShiftDt.Value.ToString("d MMM yyyy") : "")
+                                        </td>
+                                        <td>@emp.NextShift</td>
+                                        <td>@emp.NextWeekOff</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@code {
+    // Models
+
+    private string empcode;
+    private string supervisor;
+    // State
+    private bool isRaisingException = false;
+    private bool isComponentInitializedOnClient = false;
+    private string raiseMessage;
+    private bool raiseMessageSuccess;
+    private bool isGlobalLoading = true;
+    private string _selectedRosterType = "0";
+    private int selectedShift = 0;
+    private int selectedWeekOff = 0;
+    private DateTime effectiveDate = DateTime.Today;
+    private string message;
+    private List<EmployeeShift> employees;
+    private List<GetShift> shifts;
+    private List<GetWeekOff> weekOffs;
+    private bool _selectAll;
+    private bool selectAll
+    {
+        get => _selectAll;
+        set
+        {
+            if (_selectAll != value)
+            {
+                _selectAll = value;
+                if (employees != null)
+                {
+                    foreach (var emp in employees)
+                    {
+                        emp.IsSelected = _selectAll;
+                    }
+                }
+            }
+        }
+    }
+
+    private string selectedRosterType
+    {
+        get => _selectedRosterType;
+        set
+        {
+            if (_selectedRosterType != value)
+            {
+                _selectedRosterType = value;
+                //HandleRosterTypeChange();
+            }
+        }
+    }
+
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+
+        if (firstRender && !isComponentInitializedOnClient)
+        {
+            // This ensures the client-side specific logic runs only once
+            // after the component has fully rendered in the browser.
+
+            Console.WriteLine("OnAfterRenderAsync: First render, initializing client-side data.");
+            isGlobalLoading = true; // Keep loading state active
+            StateHasChanged(); // Force UI update to show loader
+
+            try
+            {
+                // 1. Get empCode from localStorage
+                empcode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+                Console.WriteLine($"OnAfterRenderAsync: Retrieved EmpCode: '{empcode ?? "null/empty"}'");
+
+                // 2. Validate empCode
+                if (string.IsNullOrWhiteSpace(empcode))
+                {
+                    Console.WriteLine("OnAfterRenderAsync: EmpCode is null or empty. Redirecting to login.");
+                    NavigationManager.NavigateTo("/login", forceLoad: true);
+                    return; // Exit early if redirecting
+                }
+                supervisor = empcode;
+
+                // 5. Load initial exception records
+                shifts = await DbCntx.GetShiftOptionsAsync();
+                weekOffs = await DbCntx.GetWeekOffOptionsAsync();
+
+                employees = await DbCntx.GetEmployeeShiftsAsync(empcode); // This method internally handles its own loading flags and StateHasChanged
+
+
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Error during OnAfterRenderAsync initialization: {ex.Message}");
+                // Optionally display a user-friendly error message on the page
+                raiseMessage = "An error occurred while loading page data. Please try again.";
+                raiseMessageSuccess = false;
+            }
+            finally
+            {
+                isComponentInitializedOnClient = true; // Mark as initialized
+                isGlobalLoading = false; // Turn off global loading once everything is attempted
+                StateHasChanged(); // Final re-render to display data or "no records" message
+            }
+        }
+    }
+
+    // Lifecycle method to load data on page load
+    protected override async Task OnInitializedAsync()
+    {
+        return;
+    }
+
+    // Methods
+    private void HandleRosterTypeChange(ChangeEventArgs e)
+    {
+        // Logic to handle changes to the RosterType dropdown.
+        // This method can be used to load different data or reset other fields if needed.
+        selectedRosterType = e.Value?.ToString();
+    }
+
+    private void ToggleSelectAll(ChangeEventArgs e)
+    {
+        selectAll = (bool)e.Value;
+        if (employees != null)
+        {
+            foreach (var emp in employees)
+            {
+                emp.IsSelected = selectAll;
+            }
+        }
+    }
+
+    // private void UpdateShifts()
+    // {
+    //     var selectedEmployees = employees.Where(e => e.IsSelected).ToList();
+
+    //     // This is where you would implement your update logic.
+    //     // For now, we'll just log the selected employees and the new values.
+    //     Console.WriteLine($"Updating {selectedEmployees.Count} employees:");
+    //     foreach (var emp in selectedEmployees)
+    //     {
+    //         Console.WriteLine($" - Employee: {emp.EmpName} ({emp.Empcode})");
+    //     }
+    //     Console.WriteLine($"  - Roster Type: {(selectedRosterType == "1" ? "Shift" : "WeekOff")}");
+    //     if (selectedRosterType == "1")
+    //     {
+    //         Console.WriteLine($"  - New Shift: {shifts.FirstOrDefault(s => s.Value == selectedShift)?.Text}");
+    //     }
+    //     else if (selectedRosterType == "2")
+    //     {
+    //         Console.WriteLine($"  - New WeekOff: {weekOffs.FirstOrDefault(w => w.Value == selectedWeekOff)?.Text}");
+    //     }
+    //     Console.WriteLine($"  - Effective Date: {effectiveDate.ToShortDateString()}");
+
+    //     // You would typically call a service here to save the changes to a database.
+    //     // For example:
+    //     // await myShiftService.UpdateEmployeeShifts(selectedEmployees, selectedRosterType, selectedShift, effectiveDate);
+    // }
+
+    private async Task UpdateShifts()
+    {
+        isRaisingException = true;
+        raiseMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var selectedEmployees = employees.Where(e => e.IsSelected).ToList();
+            if (!selectedEmployees.Any())
+                return;
+
+            if (effectiveDate < DateTime.Today)
+            {
+                raiseMessage = "Backdate is not allowed for Effective Date.";
+                raiseMessageSuccess = false;
+                return;
+            }
+
+            int newValue = selectedRosterType == "1" ? selectedShift : selectedWeekOff;
+
+            if (selectedRosterType == "1")
+            {
+                selectedRosterType = "Shift";
+            }
+            else if (selectedRosterType == "2")
+            {
+                selectedRosterType = "WeekOff";
+            }
+            else
+            {
+                raiseMessage = "Please select rosterType.";
+                raiseMessageSuccess = false;
+                return;
+            }
+
+            await DbCntx.UpdateEmployeeShiftsAsync(
+                selectedEmployees.Select(e => e.Empcode).ToList(),
+                selectedRosterType,
+                selectedShift,
+                selectedWeekOff,
+                effectiveDate,
+                supervisor);
+
+
+            employees = await DbCntx.GetEmployeeShiftsAsync(supervisor);
+
+            foreach (var emp in employees)
+                emp.IsSelected = false;
+
+            selectAll = false;
+            raiseMessage = "Update successful.";
+            raiseMessageSuccess = true;
+        }
+        catch (Exception ex)
+        {
+            raiseMessage = "Update failed: " + ex.Message;
+            raiseMessageSuccess = false;
+        }
+        finally
+        {
+            isRaisingException = false;
+            StateHasChanged();
+        }
+    }
+
+}
+

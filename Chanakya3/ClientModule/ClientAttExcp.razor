@@ -1,0 +1,872 @@
+﻿@page "/clientattExcp"
+@layout ClientModule.ClientLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@using System.ComponentModel.DataAnnotations.Schema
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+@inject NavigationManager Navigation
+
+<style>
+    .context-menu {
+        position: absolute;
+        z-index: 1200;
+        background: #fff;
+        border: 1px solid rgba(0,0,0,0.12);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+        padding: 8px;
+        border-radius: 4px;
+        min-width: 160px;
+    }
+
+        .context-menu .btn {
+            width: 100%;
+            text-align: left;
+        }
+</style>
+
+<h3>Attendance Exception</h3>
+
+@* top-level click hides context menu; menu stops propagation *@
+<div @onclick="HideContextMenu" style="position:relative;">
+
+    <div class="row mb-3">
+        <div class="col-auto">
+            <label class="form-label mb-1">Month</label>
+            <select class="form-select" @bind="SelectedMonthOffset">
+                <option value="0">This Month</option>
+                <option value="-1">Previous Month</option>
+            </select>
+        </div>
+
+        <div class="col-auto">
+            <label class="form-label mb-1">Filter</label>
+            <br />
+            <div class="btn-group" role="group">
+                <button class="btn @(selectedStatus == ExcpStatus.Pending ? "btn-outline-primary active" : "btn-outline-secondary")" @onclick="() => SetStatus(ExcpStatus.Pending)">Pending</button>
+                <button class="btn @(selectedStatus == ExcpStatus.Approved ? "btn-outline-success active" : "btn-outline-secondary")" @onclick="() => SetStatus(ExcpStatus.Approved)">Approved</button>
+                <button class="btn @(selectedStatus == ExcpStatus.Rejected ? "btn-outline-danger active" : "btn-outline-secondary")" @onclick="() => SetStatus(ExcpStatus.Rejected)">Rejected</button>
+            </div>
+        </div>
+
+        <div class="col text-end">
+            <label class="form-label mb-1">&nbsp;</label>
+            <div>
+                <button class="btn btn-sm btn-outline-primary" @onclick="LoadExceptions">
+                    Refresh
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (!showDetails)
+    {
+        <div class="card shadow-sm">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover table-bordered mb-0 align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>EmpCode</th>
+                                <th>EmpName</th>
+                                <th>City</th>
+                                <th>Date</th>
+                                <th>ExceptionType</th>
+                                <th>Remark</th>
+                                <th>Approve/Reject</th>
+                                <th>ApproveDate</th>
+                                <th>ApproveBy</th>
+                                <th class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (isLoading)
+                            {
+                                <tr>
+                                    <td colspan="10" class="text-center py-4">
+                                        <div class="spinner-border text-primary" role="status"></div>
+                                        <div class="mt-2">Loading...</div>
+                                    </td>
+                                </tr>
+                            }
+                            else if (excpList == null || !excpList.Any())
+                            {
+                                <tr>
+                                    <td colspan="10" class="text-center py-4">
+                                        <div class="alert alert-info mb-0">No attendance exceptions found for the selected month / filter.</div>
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in excpList)
+                                {
+                                    <tr @oncontextmenu:preventDefault="true" @oncontextmenu="(e) => OnRowContextMenu(e, item)">
+                                        <td>@item.EmpCode</td>
+                                        <td>@item.EmpName</td>
+                                        <td>@item.City</td>
+                                        <td>@item.Date?.ToString("yyyy-MM-dd")</td>
+                                        <td>@item.ExceptionType</td>
+                                        <td>@item.Remark</td>
+                                        <td>
+                                            @if (item.AprvStatus == 1)
+                                            {
+                                                <span class="badge bg-success">Approved</span>
+                                            }
+                                            else if (item.AprvStatus == 2)
+                                            {
+                                                <span class="badge bg-danger">Rejected</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning text-dark">Pending</span>
+                                            }
+                                        </td>
+                                        <td>@(item.AprvDt?.ToString("yyyy-MM-dd HH:mm") ?? "")</td>
+                                        <td>@item.AprvBy</td>
+                                        <td class="text-center">
+                                            <div class="d-inline-flex align-items-center gap-1">
+                                                <button class="btn btn-sm btn-outline-secondary" @onclick="async () => await ViewDetails(item.AEId)" title="View" aria-label="View" disabled="@processing.Contains(item.AEId)">
+                                                    <i class="fa fa-eye" aria-hidden="true"></i>
+                                                </button>
+
+                                                @if (item.AprvStatus == null || item.AprvStatus == 0)
+                                                {
+                                                    <button class="btn btn-sm btn-outline-primary" @onclick='async () => await ProcessMark(item.AEId, "P")' title="Present" aria-label="Present" disabled="@processing.Contains(item.AEId)">
+                                                        P
+                                                    </button>
+                                                    <button class="btn btn-sm btn-outline-primary" @onclick='async () => await ProcessMark(item.AEId, "H")' title="HalfDay" aria-label="Half day" disabled="@processing.Contains(item.AEId)">
+                                                        H
+                                                    </button>
+                                                    <button class="btn btn-sm btn-outline-secondary ms-1" @onclick='async () => await ProcessMark(item.AEId, "A")' title="Absent" aria-label="Absent" disabled="@processing.Contains(item.AEId)">
+                                                        A
+                                                    </button>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body">
+                @if (selectedExceptionDetails != null)
+                {
+                    <h5>Exception Details</h5>
+                    <dl class="row">
+                        <dt class="col-sm-3">EmpCode</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.EmpCode</dd>
+
+                        <dt class="col-sm-3">EmpName</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.EmpName</dd>
+
+                        <dt class="col-sm-3">City</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.City</dd>
+
+                        <dt class="col-sm-3">Date</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.Date?.ToString("yyyy-MM-dd")</dd>
+
+                        <dt class="col-sm-3">Exception Type</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.ExceptionType</dd>
+
+                        <dt class="col-sm-3">Remark</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.Remark</dd>
+
+                        <dt class="col-sm-3">Approve Status</dt>
+                        <dd class="col-sm-9">
+                            @if (selectedExceptionDetails.AprvStatus == 1)
+                            {
+                                <span class="badge bg-success">Approved</span>
+                            }
+                            else if (selectedExceptionDetails.AprvStatus == 2)
+                            {
+                                <span class="badge bg-danger">Rejected</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning text-dark">Pending</span>
+                            }
+                        </dd>
+
+                        <dt class="col-sm-3">Approve Date</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.AprvDt?.ToString("yyyy-MM-dd HH:mm")</dd>
+
+                        <dt class="col-sm-3">Approve By</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.AprvBy</dd>
+
+                        <dt class="col-sm-3">Approve Remark</dt>
+                        <dd class="col-sm-9">@selectedExceptionDetails.AprvRemark</dd>
+                    </dl>
+
+                    @* Updated details UI: P/H approve, A rejects immediately *@
+                    <div class="mb-3">
+                        <label class="form-label">Set status</label>
+                        <div class="btn-group" role="group" aria-label="Attendance mark">
+                            <button class="btn @(selectedAttMark == "P" ? "btn-primary" : "btn-outline-secondary")" @onclick='async () => await ProcessMark(selectedExceptionDetails.AEId, "P")'>P</button>
+                            <button class="btn @(selectedAttMark == "H" ? "btn-primary" : "btn-outline-secondary")" @onclick='async () => await ProcessMark(selectedExceptionDetails.AEId, "H")'>H</button>
+                            <button class="btn @(selectedAttMark == "A" ? "btn-primary" : "btn-outline-secondary")" @onclick='async () => await ProcessMark(selectedExceptionDetails.AEId, "A")'>A</button>
+                        </div>
+                        <div class="form-text small">P/H will approve the exception and update Attendance; A will reject the exception.</div>
+                    </div>
+                    @if (selectedAttMark == "A")
+                    {
+                        <div class="mt-2">
+                            <label class="form-label small">Rejection Remark (Required)</label>
+                            <textarea class="form-control form-control-sm" @bind="rejectionRemark" rows="2"></textarea>
+                        </div>
+                    }
+
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-outline-secondary ms-auto" @onclick="BackToList">Back to list</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-warning mb-0">Selected exception not found.</div>
+                    <div class="mt-2">
+                        <button class="btn btn-outline-secondary" @onclick="BackToList">Back to list</button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @* Context menu UI (renders at mouse position). Clicks inside won't close the menu. *@
+    @if (showContextMenu)
+    {
+        <div class="context-menu" style="@($"left:{contextMenuX}px; top:{contextMenuY}px;")" @onclick:stopPropagation="true">
+            <div class="mb-1"><strong>Set attendance</strong></div>
+            <button class="btn btn-sm btn-outline-primary mb-1" @onclick='async () => await ProcessMark(contextMenuAEId, "P")'>P</button>
+            <button class="btn btn-sm btn-outline-info mb-1" @onclick='async () => await ProcessMark(contextMenuAEId, "H")'>H</button>
+            <button class="btn btn-sm btn-outline-danger" @onclick='async () => await ProcessMark(contextMenuAEId, "A")'>A</button>
+        </div>
+    }
+
+</div> @* end page-container *@
+
+@code {
+    private sealed class ExcpViewRecord
+    {
+        public int AEId { get; init; }
+        public string? EmpCode { get; init; }
+        public string? EmpName { get; init; }
+        public string? City { get; init; }
+        public DateTime? Date { get; init; }
+        public string? ExceptionType { get; init; }
+        public string? Remark { get; init; }
+        public int? AprvStatus { get; init; } // 1 = Approved, 2 = Rejected, null/0 = Pending
+        public DateTime? AprvDt { get; init; }
+        public string? AprvBy { get; init; }
+        public string? AprvRemark { get; init; }
+    }
+    private string rejectionRemark = "";
+
+    private enum ExcpStatus { Pending = 0, Approved = 1, Rejected = 2 }
+
+    private List<ExcpViewRecord>? excpList;
+    private bool isLoading;
+    private int selectedMonthOffsetBacking = 0;
+    private ExcpStatus selectedStatus = ExcpStatus.Pending;
+
+    // debug
+    private string debugMessage = "";
+    private int debugTotal = 0;
+    private int debugInRange = 0;
+    private List<(int AEId, DateTime Dt, int EmpId, int AttTy)> debugSamples = new();
+
+    // UI state for details view and processing indicator
+    private bool showDetails;
+    private ExcpViewRecord? selectedExceptionDetails;
+    private readonly HashSet<int> processing = new();
+
+    private Dictionary<int, string> attCodeMap = new();
+
+    // context menu state
+    private bool showContextMenu = false;
+    private double contextMenuX = 0;
+    private double contextMenuY = 0;
+    private int contextMenuAEId = 0;
+
+    private int targetClgId;
+
+    // SelectedMonthOffset property triggers load
+    private int SelectedMonthOffset
+    {
+        get => selectedMonthOffsetBacking;
+        set
+        {
+            if (selectedMonthOffsetBacking != value)
+            {
+                selectedMonthOffsetBacking = value;
+                _ = LoadExceptions();
+            }
+        }
+    }
+
+    // UI helper for selected mark; used for visual active state
+    private string selectedAttMark = "P";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            if (string.IsNullOrWhiteSpace(cookieValue) || string.IsNullOrWhiteSpace(cookieValue))
+            {
+                Navigation.NavigateTo("/clientlogin", true);
+                return;
+            }
+            if (int.TryParse(cookieValue, out int cid))
+            {
+                targetClgId = cid;
+                await LoadExceptions();
+            }
+        }
+    }
+
+    private void SetStatus(ExcpStatus status)
+    {
+        selectedStatus = status;
+        _ = LoadExceptions();
+    }
+
+    private string MapExceptionType(int? attTy)
+    {
+        if (!attTy.HasValue) return string.Empty;
+        return $"Type {attTy.Value}";
+    }
+
+    private async Task EnsureAttCodeMap()
+    {
+        if (attCodeMap != null && attCodeMap.Any())
+            return;
+
+        attCodeMap = new Dictionary<int, string>();
+
+        try
+        {
+            // Load AttCode only from the client DB context
+            var codes = await DBCntxClient.Set<AttCode>().AsNoTracking().ToListAsync();
+            Console.WriteLine($"[Diag] AttCode rows from DBCntxClient: {codes?.Count ?? 0}");
+
+            if (codes != null && codes.Count > 0)
+            {
+                attCodeMap = codes.ToDictionary(c => c.AttTy, c => c.Descp ?? $"Type {c.AttTy}");
+            }
+            else
+            {
+                Console.WriteLine("[Diag] AttCode lookup returned no rows in DBCntxClient.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[Diag] Failed loading AttCode from DBCntxClient: {ex.Message}");
+            attCodeMap = new Dictionary<int, string>();
+        }
+    }
+
+    private async Task LoadExceptions()
+    {
+        isLoading = true;
+        excpList = null;
+        debugMessage = "";
+        debugSamples.Clear();
+        StateHasChanged();
+
+        try
+        {
+            var now = DateTime.Today;
+            var target = new DateTime(now.Year, now.Month, 1).AddMonths(SelectedMonthOffset);
+            var start = target;
+            var end = target.AddMonths(1).AddTicks(-1);
+
+            // debug totals
+            debugTotal = await DBCntxClient.AttendanceExcp.AsNoTracking().CountAsync();
+            debugInRange = await DBCntxClient.AttendanceExcp
+                .AsNoTracking()
+                .Where(a => a.Dt >= start && a.Dt <= end)
+                .CountAsync();
+
+            debugSamples = (await DBCntxClient.AttendanceExcp
+                .AsNoTracking()
+                .OrderByDescending(a => a.Dt)
+                .Select(a => new { a.AEId, a.Dt, a.EmpId, a.AttTy })
+                .Take(10)
+                .ToListAsync())
+                .Select(x => (x.AEId, x.Dt, x.EmpId, x.AttTy))
+                .ToList();
+
+            // --- CLGID filtering: get CLGID and derive empCodes for that client ---
+            // var clgidCookie = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            
+            var empCodesForClg = new List<string>();
+            
+            empCodesForClg = await DBCntxClient.SKFemps
+                .AsNoTracking()
+                .Where(s => s.ClgId == targetClgId && s.EmpCode != null)
+                .Select(s => s.EmpCode!)
+                .Distinct()
+                .ToListAsync();
+            
+
+            // Base query for the month and status
+            var baseQuery = DBCntxClient.AttendanceExcp
+                .AsNoTracking()
+                .Where(a => a.Dt >= start && a.Dt <= end);
+
+            // apply CLGID/empCode restriction if present
+            if (empCodesForClg.Any())
+            {
+                baseQuery = baseQuery.Where(a => a.Empcode != null && empCodesForClg.Contains(a.Empcode));
+            }
+
+            switch (selectedStatus)
+            {
+                case ExcpStatus.Approved:
+                    baseQuery = baseQuery.Where(a => a.Aprv == 1);
+                    break;
+                case ExcpStatus.Rejected:
+                    baseQuery = baseQuery.Where(a => a.Aprv == 2);
+                    break;
+                default:
+                    baseQuery = baseQuery.Where(a => a.Aprv == null || a.Aprv == 0);
+                    break;
+            }
+
+            // Group-join (left join) and select AttCode.Descp via acs.Select(...).FirstOrDefault()
+            var rows = await (from a in baseQuery
+                              join ac in DBCntxClient.Set<AttCode>().AsNoTracking()
+                                  on a.AttTy equals ac.AttTy into acs
+                              orderby a.Dt descending
+                              select new
+                              {
+                                  a.AEId,
+                                  a.EmpId,
+                                  a.Empcode,
+                                  Date = a.Dt,
+                                  a.AttTy,
+                                  a.Remark,
+                                  a.Aprv,
+                                  AprvDt = a.AprvDt,
+                                  AprvBy = a.Aprvby,
+                                  AprvRemark=a.AprvRemark,
+                                  ExceptionType = acs.Select(x => x.Descp).FirstOrDefault()
+                              }).ToListAsync();
+
+            var empIds = rows.Select(x => x.EmpId).Distinct().ToList();
+            var employees = empIds.Any()
+                ? await DbCntx.Employees.AsNoTracking().Where(e => empIds.Contains(e.EmpId)).ToListAsync()
+                : new List<Employee>();
+            var empMap = employees.ToDictionary(e => e.EmpId);
+
+            excpList = rows.Select(x =>
+            {
+                empMap.TryGetValue(x.EmpId, out var emp);
+                var city = emp != null
+                    ? (string.IsNullOrEmpty(emp.currcity) ? (string.IsNullOrEmpty(emp.perCity) ? emp.City : emp.perCity) : emp.currcity)
+                    : null;
+
+                var exceptionLabel = !string.IsNullOrEmpty(x.ExceptionType)
+                    ? x.ExceptionType
+                    : $"Type {x.AttTy}";
+
+                return new ExcpViewRecord
+                {
+                    AEId = x.AEId,
+                    EmpCode = emp?.EmpCode ?? x.Empcode,
+                    EmpName = emp?.EmpName,
+                    City = city,
+                    Date = x.Date,
+                    ExceptionType = exceptionLabel,
+                    Remark = x.Remark,
+                    AprvStatus = x.Aprv,
+                    AprvDt = x.AprvDt,
+                    AprvBy = x.AprvBy,
+                    AprvRemark=x.AprvRemark
+                };
+            }).ToList();
+
+            debugMessage = $"TotalRows={debugTotal}; InSelectedMonth={debugInRange}; Result={excpList.Count}";
+            if (debugSamples.Any()) debugMessage += " | Samples: " + string.Join(", ", debugSamples.Select(s => $"{s.AEId}(Dt={s.Dt:yyyy-MM-dd}, EmpId={s.EmpId}, AttTy={s.AttTy})"));
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"LoadExceptions error: {ex.Message}");
+            excpList = new List<ExcpViewRecord>();
+            debugMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ViewDetails(int aeId)
+    {
+        // try to find cached item first
+        selectedExceptionDetails = excpList?.FirstOrDefault(x => x.AEId == aeId);
+
+        // if not found in current list (edge case), try to reload and find
+        if (selectedExceptionDetails == null)
+        {
+            await LoadExceptions();
+            selectedExceptionDetails = excpList?.FirstOrDefault(x => x.AEId == aeId);
+        }
+
+        // If still not found in the view-model, fetch the entity by AEId directly (composite PK prevents FindAsync)
+        if (selectedExceptionDetails == null)
+        {
+            var ent = await DBCntxClient.AttendanceExcp
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e => e.AEId == aeId);
+
+            if (ent != null)
+            {
+                // Map minimal fields needed for detail view
+                var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.EmpId == ent.EmpId);
+                var city = emp != null
+                    ? (string.IsNullOrEmpty(emp.currcity) ? (string.IsNullOrEmpty(emp.perCity) ? emp.City : emp.perCity) : emp.currcity)
+                    : null;
+
+                // ensure AttCode map available
+                await EnsureAttCodeMap();
+
+                string exceptionLabel;
+                if (!attCodeMap.TryGetValue(ent.AttTy, out var desc))
+                    exceptionLabel = MapExceptionType(ent.AttTy);
+                else
+                    exceptionLabel = desc;
+
+                selectedExceptionDetails = new ExcpViewRecord
+                {
+                    AEId = ent.AEId,
+                    EmpCode = emp?.EmpCode ?? ent.Empcode,
+                    EmpName = emp?.EmpName,
+                    City = city,
+                    Date = ent.Dt,
+                    ExceptionType = exceptionLabel,
+                    Remark = ent.Remark,
+                    AprvStatus = ent.Aprv,
+                    AprvDt = ent.AprvDt,
+                    AprvBy = ent.Aprvby,
+                    AprvRemark = ent.AprvRemark
+                };
+            }
+        }
+
+        // default selected mark to Present when opening details
+        selectedAttMark = "P";
+
+        showDetails = true;
+        StateHasChanged();
+    }
+
+    private void BackToList()
+    {
+        showDetails = false;
+        selectedExceptionDetails = null;
+    }
+
+    private void OnRowContextMenu(Microsoft.AspNetCore.Components.Web.MouseEventArgs e, ExcpViewRecord item)
+    {
+        // show context menu at mouse position (client coords)
+        showContextMenu = true;
+        contextMenuX = e.ClientX;
+        contextMenuY = e.ClientY;
+        contextMenuAEId = item.AEId;
+        // default to Present
+        selectedAttMark = "P";
+        StateHasChanged();
+    }
+
+    private void HideContextMenu()
+    {
+        showContextMenu = false;
+    }
+
+    // Unified processor: P/H -> approve, A -> reject. Updates Attendance.AttStatus accordingly.
+    /*private async Task ProcessMark(int aeId, string mark)
+    {
+        if (processing.Contains(aeId))
+            return;
+
+        var label = mark == "P" ? "Present" : mark == "H" ? "HalfDay" : "Absent";
+        var isReject = string.Equals(mark, "A", StringComparison.OrdinalIgnoreCase);
+        var prompt = isReject
+            ? $"Reject exception #{aeId} and mark attendance as {label}?"
+            : $"Approve exception #{aeId} and mark attendance as {label}?";
+
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", prompt);
+        if (!confirmed)
+            return;
+
+        processing.Add(aeId);
+        // hide context menu if visible
+        showContextMenu = false;
+        StateHasChanged();
+
+        try
+        {
+            var entity = await DBCntxClient.AttendanceExcp.SingleOrDefaultAsync(e => e.AEId == aeId);
+            if (entity == null)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Exception record not found.");
+                return;
+            }
+
+            if (isReject)
+            {
+                entity.Aprv = 2;
+                entity.AprvDt = DateTime.Now;
+                entity.Aprvby = Environment.UserName ?? "WebUI";
+                entity.AprvRemark = $"Rejected via UI as {label}";
+            }
+            else
+            {
+                entity.Aprv = 1;
+                entity.AprvDt = DateTime.Now;
+                entity.Aprvby = Environment.UserName ?? "WebUI";
+                entity.AprvRemark = $"Approved via UI as {label}";
+            }
+
+            await DBCntxClient.SaveChangesAsync();
+
+            // Map mark to numeric AttStatus (adjust if DB uses different codes)
+            var attStatusMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["P"] = 1,
+                ["H"] = 2,
+                ["A"] = 0
+            };
+            var attStatus = attStatusMap.ContainsKey(mark) ? attStatusMap[mark] : attStatusMap["P"];
+
+            // Update Attendance row
+            await DBCntxClient.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE Attendance SET AttStatus = {attStatus} WHERE EmpId = {entity.EmpId} AND CAST(Dt AS date) = {entity.Dt.Date}");
+
+            // Refresh list and details
+            await LoadExceptions();
+
+            // If the currently open details is the same AE, update that view state / close
+            if (selectedExceptionDetails?.AEId == aeId)
+            {
+                // reflect new status in UI by reloading details or closing
+                showDetails = false;
+                selectedExceptionDetails = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] ProcessMark failed: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error applying mark: {ex.Message}");
+        }
+        finally
+        {
+            processing.Remove(aeId);
+            StateHasChanged();
+        }
+    }*/
+    private async Task ProcessMark(int aeId, string mark)
+    {
+        if (processing.Contains(aeId))
+            return; 
+
+    var label = mark == "P" ? "Present" : mark == "H" ? "HalfDay" : "Absent"; 
+     var isReject = string.Equals(mark, "A", StringComparison.OrdinalIgnoreCase); 
+    
+    var promptMsg = isReject
+        ? $"Reject exception #{aeId} and mark attendance as {label}?":
+         $"Approve exception #{aeId} and mark attendance as {label}?"; 
+var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", promptMsg); 
+    if (!confirmed)
+             return; 
+
+    // --- Remark Input Logic for 'A' (Absent/Reject) ---
+    string? userRemark = "";
+        if (isReject)
+        {
+            // User se remark mangne ke liye prompt dikhayein
+            userRemark = await JSRuntime.InvokeAsync<string>("prompt", "Please enter a remark for rejection:", ""); 
+        
+        // Agar user 'Cancel' button dabaye toh process stop kardein
+        if (userRemark == null)
+                return; 
+    }
+
+         processing.Add(aeId); 
+            showContextMenu = false; 
+    StateHasChanged(); 
+
+    try
+        {
+            var entity = await DBCntxClient.AttendanceExcp.SingleOrDefaultAsync(e => e.AEId == aeId); 
+        if (entity == null)
+            {
+                 await JSRuntime.InvokeVoidAsync("alert", "Exception record not found."); 
+            return;
+            }
+
+            if (isReject)
+            {
+                entity.Aprv = 2; 
+             entity.AprvDt = DateTime.Now; 
+            entity.Aprvby = Environment.UserName ?? "WebUI"; 
+            
+            // Database me user ka input kiya hua remark save karein
+            entity.AprvRemark = string.IsNullOrWhiteSpace(userRemark) ? $"Rejected via UI as {label}" : userRemark; 
+        }
+            else
+            {
+                entity.Aprv = 1; 
+             entity.AprvDt = DateTime.Now; 
+            entity.Aprvby = Environment.UserName ?? "WebUI"; 
+             entity.AprvRemark = $"Approved via UI as {label}";
+        }
+
+             await DBCntxClient.SaveChangesAsync(); 
+
+        // Attendance Table Update Logic
+        var attStatusMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["P"] = 1,
+            ["H"] = 2,
+            ["A"] = 0
+        
+        }; 
+        
+         var attStatus = attStatusMap.ContainsKey(mark) ? attStatusMap[mark] : attStatusMap["P"]; 
+
+        await DBCntxClient.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE Attendance SET AttStatus = {attStatus} WHERE EmpId = {entity.EmpId} AND CAST(Dt AS date) = {entity.Dt.Date}"); 
+
+        await LoadExceptions(); 
+
+        if (selectedExceptionDetails?.AEId == aeId)
+            {
+                showDetails = false; 
+            selectedExceptionDetails = null;
+        }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] ProcessMark failed: " + ex.ToString()); 
+         await JSRuntime.InvokeVoidAsync("alert", $"Error applying mark: {ex.Message}"); 
+    }
+        finally
+        {
+             processing.Remove(aeId);
+         StateHasChanged(); 
+    }
+    }
+    private async Task ApproveException(int aeId)
+    {
+        // keep compatibility with existing flow (calls existing approve button)
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Approve this exception?");
+        if (!confirmed)
+            return;
+
+        var remark = await JSRuntime.InvokeAsync<string>("prompt", "Optional remark (press Cancel to abort):", "");
+        if (remark == null)
+            return;
+
+        if (processing.Contains(aeId))
+            return;
+
+        processing.Add(aeId);
+        StateHasChanged();
+
+        try
+        {
+            var entity = await DBCntxClient.AttendanceExcp.SingleOrDefaultAsync(e => e.AEId == aeId);
+            if (entity == null)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Exception record not found.");
+                return;
+            }
+
+            entity.Aprv = 1;
+            entity.AprvDt = DateTime.Now;
+            entity.Aprvby = Environment.UserName ?? "WebUI";
+            entity.AprvRemark = string.IsNullOrWhiteSpace(remark) ? null : remark;
+
+            await DBCntxClient.SaveChangesAsync();
+
+            // Default approve does not change attendance automatically; keep existing behavior
+            selectedStatus = ExcpStatus.Pending;
+            showDetails = false;
+            selectedExceptionDetails = null;
+
+            await LoadExceptions();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] Exception in ApproveException: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error approving exception: {ex.Message}");
+        }
+        finally
+        {
+            processing.Remove(aeId);
+            StateHasChanged();
+        }
+    }
+
+    private async Task RejectException(int aeId)
+    {
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Reject this exception?");
+        if (!confirmed)
+            return;
+
+        if (processing.Contains(aeId))
+            return;
+
+        processing.Add(aeId);
+        StateHasChanged();
+
+        try
+        {
+            var remark = await JSRuntime.InvokeAsync<string>("prompt", "Optional remark (press Cancel to abort):", "");
+            if (remark == null)
+                return;
+
+            var entity = await DBCntxClient.AttendanceExcp.SingleOrDefaultAsync(e => e.AEId == aeId);
+            if (entity == null)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Exception record not found.");
+                return;
+            }
+
+            entity.Aprv = 2;
+            entity.AprvDt = DateTime.Now;
+            entity.Aprvby = Environment.UserName ?? "WebUI";
+            entity.AprvRemark = string.IsNullOrWhiteSpace(remark) ? null : remark;
+
+            await DBCntxClient.SaveChangesAsync();
+
+            selectedStatus = ExcpStatus.Pending;
+            showDetails = false;
+            selectedExceptionDetails = null;
+
+            await LoadExceptions();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[Diag] Exception in RejectException: " + ex.ToString());
+            await JSRuntime.InvokeVoidAsync("alert", $"Error rejecting exception: {ex.Message}");
+        }
+        finally
+        {
+            processing.Remove(aeId);
+            StateHasChanged();
+        }
+    }
+}

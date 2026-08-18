@@ -1,0 +1,565 @@
+﻿@page "/reimbursement-v2"
+@layout ClientModule.ClientLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@using System.ComponentModel.DataAnnotations.Schema
+@inject IJSRuntime JSRuntime
+@inject Chanakya3.Data.DBCntxClient DBCntxClient
+
+<style>
+    .nav-tabs .nav-link { cursor: pointer; color: #495057; }
+    .nav-tabs .nav-link.active { font-weight: bold; border-bottom: 3px solid #007bff; color: #007bff; }
+    .bg-detail { background-color: #fcfcfc; }
+    .btn-xs { padding: 0.1rem 0.3rem; font-size: 0.75rem; }
+</style>
+<style>
+    .form-control-xs {
+        height: calc(1.5em + 0.25rem + 2px);
+        font-size: 0.75rem;
+        border-radius: 0.2rem;
+    }
+    th .form-control {
+        font-weight: normal; /* Header bold hota hai par search text normal hona chahiye */
+    }
+</style>
+
+<div class="container-fluid mt-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4>Reimbursement Approval (@ClientDesign)</h4>
+        <div class="d-flex gap-2">
+            <select class="form-select w-auto" @onchange="OnMonthChanged">
+                <option value="0">Current Month</option>
+                <option value="-1">Last Month</option>
+            </select>
+            <button class="btn btn-primary btn-sm" @onclick="LoadSummary">Refresh</button>
+        </div>
+    </div>
+    <div class="d-flex justify-content-end mb-2">
+    @if (detailList != null && detailList.Any(d => d.Status != "Approved" && d.Status != "Rejected"))
+    {
+        <button class="btn btn-xs btn-primary shadow-sm" @onclick="HandleApproveAllPending">
+            <i class="fa fa-check-double"></i> Approve All Pending
+        </button>
+    }
+</div>
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link @(activeTab == "HQ" ? "active" : "")" @onclick='() => SwitchTab("HQ")'>HQ Summary</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @(activeTab == "NonHQ" ? "active" : "")" @onclick='() => SwitchTab("NonHQ")'>Non-HQ Summary</a>
+        </li>
+    </ul>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th width="40"></th>
+                        <th>EmpCode</th>
+                        <th>Name</th>
+                        <th>
+                            @* RBM Filter inside TH *@
+                            <div class="d-flex flex-column">
+                                <span>RBM</span>
+                                <select class="form-select form-select-xs mt-1" 
+                                        value="@rbmFilter" 
+                                        @onchange="OnRbmFilterChanged" 
+                                        style="font-size: 0.7rem; padding: 2px 5px;">
+                                    <option value="">All RBM</option>
+                                    @foreach (var rbm in uniqueRBMs)
+                                    {
+                                        <option value="@rbm">@rbm</option>
+                                    }
+                                </select>
+                            </div>
+                        </th>
+                        <th>
+                        @* ZSM Filter inside TH *@
+                        <div class="d-flex flex-column">
+                            <span>ZSM</span>
+                            <select class="form-select form-select-xs mt-1" 
+                                    value="@zsmFilter" 
+                                    @onchange="OnZsmFilterChanged" 
+                                    style="font-size: 0.7rem; padding: 2px 5px;">
+                                <option value="">All ZSM</option>
+                                @foreach (var zsm in uniqueZSMs)
+                                {
+                                    <option value="@zsm">@zsm</option>
+                                }
+                            </select>
+                        </div>
+                    </th>
+                        @if (activeTab == "HQ")
+                        {
+                            <th class="text-center">HQ Present</th> 
+                        }
+                        else
+                        {
+                            <th>NonHQPresent</th>
+                        }
+                        
+                        <th class="text-end">Pending (₹)</th>
+                        <th class="text-end">Approved (₹)</th>
+                        <th class="text-center">Type</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (summaryList == null) {
+                        <tr><td colspan="6" class="text-center p-5"><div class="spinner-border"></div></td></tr>
+                    } else {
+                        @foreach (var emp in summaryList) {
+                            <tr>
+                                <td>
+                                    <button class="btn btn-xs btn-outline-secondary" @onclick="() => ToggleDetails(emp.EmpCode)">
+                                        <i class="fa @(expandedEmpCode == emp.EmpCode ? "fa-minus" : "fa-plus")"></i>
+                                    </button>
+                                </td>
+                                <td>@emp.EmpCode</td>
+                                <td>@emp.EmpName</td>
+                                <td>@emp.RBM</td>
+                                <td>@emp.ZSM</td>
+                                <td>@emp.HQPresent</td>
+                                <td class="text-end text-danger fw-bold">@emp.PendingAmount.ToString("N2")</td>
+                                <td class="text-end text-success">@emp.ApprovedAmount.ToString("N2")</td>
+                                <td class="text-center"><span class="badge bg-info">@activeTab</span></td>
+                            </tr>
+                            @if (expandedEmpCode == emp.EmpCode) {
+                                
+                                    <tr>
+                                    <td colspan="6" class="bg-detail p-3">
+                                   
+                                        @* Details Table inside Expansion *@
+                                    <table class="table table-sm table-bordered bg-white shadow-sm">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Date</th>
+                                            @if (activeTab == "HQ") 
+                                            { 
+                                                <th>Category</th> 
+                                                <th>Amount</th> 
+                                            }
+                                            else
+                                            { 
+                                                <th>Travel</th> 
+                                                <th>Food</th> 
+                                                <th>Accom.</th> 
+                                                <th>Other</th> 
+                                                <th>Total</th>
+                                               
+                                            }
+                                            <th>Rejection Remark</th>
+                                            <th>From-To</th>
+                                            <th>Bill</th>
+                                            <th class="text-center">Actions</th>
+                                            
+                                        </tr>
+                                    </thead>
+                                    
+                                    <tbody>
+                                        @foreach (var det in detailList) {
+                                            <tr>
+                                               
+                                                <td>@det.ExpDate?.ToString("dd-MMM")</td>
+                                                @if (activeTab == "HQ") {
+                                                    <td>@det.Category</td>
+                                                    <td>₹@det.Amount</td> @* HQ: Read-only *@
+                                                    <td>@det.RejectionRemark</td>
+                                                } 
+                                                else {
+                                                    @* Non-HQ: Editable Inputs *@
+                                                    <td>
+                                                        @if (det.IsEditing) { <input type="number" class="form-control form-control-sm" @bind="det.EditTravel" /> }
+                                                        else { <span>₹@det.Travel</span> }
+                                                    </td>
+                                                    <td>
+                                                        @if (det.IsEditing) { <input type="number" class="form-control form-control-sm" @bind="det.EditFood" /> }
+                                                        else { <span>₹@det.Food</span> }
+                                                    </td>
+                                                    <td>
+                                                        @if (det.IsEditing) { <input type="number" class="form-control form-control-sm" @bind="det.EditAccomodation" /> }
+                                                        else { <span>₹@det.Accomodation</span> }
+                                                    </td>
+                                                    <td>
+                                                        @if (det.IsEditing) { <input type="number" class="form-control form-control-sm" @bind="det.EditOther" /> }
+                                                        else { <span>₹@det.Other</span> }
+                                                    </td>
+                                                    <td class="fw-bold">₹@det.Amount</td>
+                                                    <td>@det.RejectionRemark</td>
+                                                }
+                                                <td><small>@det.FromLoc - @det.ToLoc</small></td>
+                                                 @* --- Bill Column --- *@
+                                                <td class="text-center">
+                                                    @if (!string.IsNullOrEmpty(det.BillPath) && det.BillPath != "null")
+                                                    {
+                                                        <a class="btn btn-sm btn-outline-secondary"
+                                                            href="@($"/ClientReimbAttchmnt/{Uri.EscapeDataString(det.EmpCode ?? emp.EmpCode ?? "")}/{Uri.EscapeDataString(emp.EmpName ?? "")}/{Uri.EscapeDataString(det.ExpDate?.ToString("yyyy-MM-dd") ?? "")}")"
+                                                            target="_blank"
+                                                            title="Open attachments"
+                                                            rel="noopener noreferrer">Open</a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted small">No Bill</span>
+                                                    }
+                                                </td>
+                                                <td class="text-center">
+                                                    <div class="d-flex justify-content-center gap-1">
+                                                        @if (det.IsEditing) {
+                                                            <button class="btn btn-xs btn-success" @onclick="() => SaveEdit(det)"><i class="fa fa-save"></i> Save</button>
+                                                            <button class="btn btn-xs btn-secondary" @onclick="() => det.IsEditing = false"><i class="fa fa-times"></i></button>
+                                                        } else {
+                                                            @* Pencil sirf Non-HQ me dikhegi *@
+                                                            @if (activeTab == "NonHQ" && CanEdit(det)) {
+                                                                <button class="btn btn-xs btn-outline-primary" @onclick="() => det.StartEdit()"><i class="fa fa-pencil"></i></button>
+                                                            }
+                                                            @* Approve/Reject dono me dikhega *@
+                                                            @if (CanApprove(det)) {
+                                                                <button class="btn btn-xs btn-success" @onclick="() => HandleApproval(det, true)">Approve</button>
+                                                                <button class="btn btn-xs btn-danger" @onclick="() => HandleApproval(det, false)">Reject</button>
+                                                            } else {
+                                                                <span class="badge bg-light text-dark border">@det.Status</span>
+                                                                
+                                                            }
+                                                        }
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                    </table>
+                                    </td>
+                                </tr>
+                          
+                               
+                            }
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly System.Threading.SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
+    private bool isLoading = false;
+    private string activeTab = "HQ";
+    private int monthOffset = 0;
+    private string? expandedEmpCode;
+    private string ClientDesign = "";
+    private string ClientName = "";
+    private int? targetClgId;
+    private string rbmFilter = "";
+    private string zsmFilter = "";
+    private List<string> uniqueRBMs = new();
+    private List<string> uniqueZSMs = new();
+
+    private List<SummaryRecord> allData = new();
+    private List<SummaryRecord> summaryList = new();
+    private List<ReimbursementDetail> detailList = new();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (firstRender) {
+            ClientDesign = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientDesign") ?? "NSBBPO";
+            ClientName = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "ClientName");
+            var cookieValue = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+            if (int.TryParse(cookieValue, out int cid))
+            {
+                targetClgId = cid; // Global variable set ho gaya
+
+            }
+            await LoadSummary();
+            StateHasChanged();
+        }
+    }
+
+    private async Task SwitchTab(string tab) {
+        activeTab = tab;
+        expandedEmpCode = null;
+        await LoadSummary();
+    }
+
+    private async Task OnMonthChanged(ChangeEventArgs e) {
+        monthOffset = int.Parse(e.Value?.ToString() ?? "0");
+        await LoadSummary();
+    }
+    private async Task OnRbmFilterChanged(ChangeEventArgs e)
+    {
+        rbmFilter = e.Value?.ToString() ?? ""; // Value update 
+        await LoadSummary(); // Filter apply 
+    }
+
+    private async Task OnZsmFilterChanged(ChangeEventArgs e)
+    {
+        zsmFilter = e.Value?.ToString() ?? ""; // Value update 
+        await LoadSummary(); // Filter apply 
+    }
+    private async Task LoadSummary()
+    {
+        await _semaphore.WaitAsync();
+        try {
+            isLoading = true;
+            StateHasChanged(); 
+
+            // Database se raw data fetch karein 
+            var rawList = await DBCntxClient.Database
+                .SqlQueryRaw<SummaryRecord>(
+                    "EXEC GetSKFReimbursementSummary @ClientDesign={0}, @FilterType={1}, @MonthOffset={2}, @ClgId={3}", 
+                    ClientDesign, activeTab, monthOffset, targetClgId)
+                .ToListAsync(); 
+
+            // Unique RBM aur ZSM list ko populate karein (Taki dropdown mein options dikhen)
+            uniqueRBMs = rawList.Select(x => x.RBM).Where(x => !string.IsNullOrEmpty(x)).Distinct().OrderBy(x => x).ToList();
+            uniqueZSMs = rawList.Select(x => x.ZSM).Where(x => !string.IsNullOrEmpty(x)).Distinct().OrderBy(x => x).ToList();
+
+            // Dropdown selection ke basis par list filter karein 
+            summaryList = rawList.Where(x => 
+                (string.IsNullOrEmpty(rbmFilter) || x.RBM == rbmFilter) &&
+                (string.IsNullOrEmpty(zsmFilter) || x.ZSM == zsmFilter)
+            ).ToList();
+        }
+        catch (Exception ex) { 
+            Console.WriteLine($"Error: {ex.Message}"); 
+        }
+        finally {
+            isLoading = false; 
+            _semaphore.Release(); 
+            StateHasChanged(); 
+        }
+
+
+    }
+
+    private async Task ToggleDetails(string? empCode) {
+        if (expandedEmpCode == empCode) { expandedEmpCode = null; return; }
+        expandedEmpCode = empCode;
+        detailList = await DBCntxClient.Database
+        .SqlQueryRaw<ReimbursementDetail>(
+            "EXEC GetSKFReimbursementDetails @EmpCode={0}, @MonthOffset={1}, @FilterType={2}", 
+            empCode, monthOffset, activeTab)
+        .ToListAsync();
+    }
+
+    private bool CanEdit(ReimbursementDetail d) => (ClientDesign == "RBM" || ClientDesign == "ZSM" || ClientDesign == "SKF") && d.Status != "Approved";
+
+    private async Task SaveEdit(ReimbursementDetail d)
+    {
+        await _semaphore.WaitAsync();
+
+        try 
+        {
+            // 1. Is Date aur Employee ke saare records nikalenge (Non-HQ ke liye)
+            var records = await DBCntxClient.Reimbursements
+                .Where(r => r.EmpCode == d.EmpCode && 
+                            r.ExpDate.Value.Date == d.ExpDate.Value.Date && 
+                            r.Category != "HQ Allowance")
+                .ToListAsync();
+
+            if (activeTab == "NonHQ")
+            {
+                // 2. Har Category ke liye update logic
+                UpdateCategoryAmount(records, "Travel", d.EditTravel, d.EmpCode, d.ExpDate.Value);
+                UpdateCategoryAmount(records, "Food", d.EditFood, d.EmpCode, d.ExpDate.Value);
+                UpdateCategoryAmount(records, "Accomodation", d.EditAccomodation, d.EmpCode, d.ExpDate.Value);
+                UpdateCategoryAmount(records, "Other", d.EditOther, d.EmpCode, d.ExpDate.Value);
+            }
+            else
+            {
+                // HQ Tab ke liye simple update
+                var hqRecord = records.FirstOrDefault(r => r.RID == d.RID);
+                if (hqRecord != null) hqRecord.Amount = d.EditAmount;
+            }
+
+            await DBCntxClient.SaveChangesAsync();
+
+            // 3. UI Update
+            d.Travel = d.EditTravel;
+            d.Food = d.EditFood;
+            d.Accomodation = d.EditAccomodation;
+            d.Other = d.EditOther;
+            d.Amount = (d.Travel ?? 0) + (d.Food ?? 0) + (d.Accomodation ?? 0) + (d.Other ?? 0);
+            d.IsEditing = false;
+        }
+        catch (Exception ex) { Console.WriteLine(ex.Message); }
+        finally 
+        {
+            _semaphore.Release();
+            StateHasChanged();
+        }
+    }
+    private void UpdateCategoryAmount(List<Reimbursement> records, string category, decimal newAmount, string empCode, DateTime date)
+    {
+        var record = records.FirstOrDefault(r => r.Category.Contains(category));
+        if (record != null)
+        {
+            record.Amount = newAmount; // Update existing row
+        }
+        else if (newAmount > 0)
+        {
+            // Agar record nahi hai par amount enter kiya hai, toh naya record add karein
+            DBCntxClient.Reimbursements.Add(new Reimbursement {
+            EmpCode = empCode,
+            ExpDate = date,
+            Category = category,
+            Amount = newAmount,
+            Status = "Pending"
+        });
+        }
+    }
+    private bool CanApprove(ReimbursementDetail d) {
+        if (d.Status == "Approved" || d.Status == "Rejected") return false;
+        if (ClientDesign == "NSBBPO") return string.IsNullOrEmpty(d.ApprovedBy);
+        if (ClientDesign == "RBM") return !string.IsNullOrEmpty(d.ApprovedBy) && string.IsNullOrEmpty(d.RBMApprvBy);
+        // ZSM Level: Agar RBM nahi hai (Summary se) ya RBM ne approve nahi kiya hai
+        if (ClientDesign == "ZSM") {
+            // Hum check kar rahe hain ki kya is employee ka koi RBM assigned hai summary table mein
+            var empSummary = summaryList.FirstOrDefault(x => x.EmpCode == d.EmpCode);
+            bool isRbmBlank = empSummary == null || string.IsNullOrEmpty(empSummary.RBM); 
+
+            bool rbmHasApproved = !string.IsNullOrEmpty(d.RBMApprvBy); 
+
+            // Approve tabhi hoga agar RBM ne kar diya ho YA RBM assigned hi na ho
+            return (rbmHasApproved || isRbmBlank) && string.IsNullOrEmpty(d.ZSMapprvBy);
+        }
+        if (ClientDesign == "SKF") return !string.IsNullOrEmpty(d.SKFapprvBy) && string.IsNullOrEmpty(d.SKFapprvBy);
+        return false;
+    }
+
+    private async Task HandleApproval(ReimbursementDetail d, bool approve) 
+    {
+        string rejectionRemark = "";
+
+        if (!approve)
+        {
+            rejectionRemark = await JSRuntime.InvokeAsync<string>("prompt", "Please enter a reason for rejection:");
+
+            // Agar user cancel kar de ya bina remark ke submit kare
+            if (string.IsNullOrWhiteSpace(rejectionRemark))
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Rejection remark is mandatory.");
+                return;
+            }
+        }
+        var allRecords = await DBCntxClient.Reimbursements
+            .Where(r => r.EmpCode == d.EmpCode && 
+                        r.ExpDate.Value.Date == d.ExpDate.Value.Date)
+            .ToListAsync();
+
+        // 2. Filter karein current tab ke hisab se (HQ Allowance vs Others)
+        var targetRecords = activeTab == "HQ" 
+            ? allRecords.Where(x => x.Category == "HQ Allowance").ToList()
+            : allRecords.Where(x => x.Category != "HQ Allowance").ToList();
+
+        if (targetRecords.Any())
+        {
+            foreach (var entity in targetRecords)
+            {
+                if (approve)
+                {
+                    // Sabhi records ko approve karein
+                    if (ClientDesign == "RBM") { 
+                        entity.RBMApprvBy = ClientName; 
+                        entity.RBMApprvDt = DateTime.Now; 
+                        entity.Status = "RBM Approved"; 
+                    }
+                    else if (ClientDesign == "ZSM") { 
+                        entity.ZSMapprvBy = ClientName; 
+                        entity.ZSMapprvDt = DateTime.Now; 
+                        entity.Status = "ZSM Approved"; 
+                    }
+                    else if (ClientDesign == "SKF") { 
+                        entity.ZSMapprvBy = ClientName; 
+                        entity.ZSMapprvDt = DateTime.Now; 
+                        entity.Status = "Approved"; 
+                    }
+                }
+                else
+                {
+                    entity.Status = "Rejected";
+                    entity.RejectionRemark = rejectionRemark;
+                    entity.RejectBY = ClientName;
+                    entity.RejectDt = DateTime.Now;
+                }
+            }
+
+            await DBCntxClient.SaveChangesAsync();
+            await ToggleDetails(d.EmpCode); // Refresh UI [cite: 203]
+        }
+    }
+
+    private async Task HandleApproveAllPending()
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to approve all pending records?");
+    
+        if (!confirmed) return;
+        if (detailList == null || !detailList.Any()) return;
+
+        // Filter: Kewal wo records jo 'Approved' ya 'Rejected' nahi hain
+        var pendingItems = detailList.Where(d => d.Status != "Approved" && d.Status != "Rejected").ToList();
+
+        foreach (var det in pendingItems)
+        {
+            // Aapka existing 'CanApprove' method check karega 
+            // ki current user (RBM/ZSM/SKF) ise approve kar sakta hai ya nahi
+            if (CanApprove(det))
+            {
+                // true pass karne par record approve ho jayega 
+                await HandleApproval(det, true);
+            }
+        }
+
+        // Saare records process hone ke baad main summary refresh karein
+        await LoadSummary();
+        StateHasChanged();
+    }
+    public class SummaryRecord 
+    {
+        public string? EmpCode { get; set; }
+        public string? EmpName { get; set; }
+        public string? RBM { get; set; }
+        public string? ZSM { get; set; }
+        public int? HQPresent { get; set; }
+
+        public decimal PendingAmount { get; set; }
+        public decimal ApprovedAmount { get; set; }
+    }
+
+    public class ReimbursementDetail 
+    {
+        public int RID { get; set; }
+        public string? EmpCode { get; set; }
+        public DateTime? ExpDate { get; set; }
+        public string? Category { get; set; }
+        public decimal?Accomodation{ get; set; }
+        public decimal?Food{ get; set; }
+        public decimal?Other{ get; set; }
+        public decimal?Travel{ get; set; }
+        public string? FromLoc { get; set; }
+        public string? ToLoc { get; set; }
+        public decimal Amount { get; set; }
+        public string? Status { get; set; }
+        public string? BillPath { get; set; }
+        public string? ApprovedBy { get; set; }
+        public string? RBMApprvBy { get; set; }
+        public string? ZSMapprvBy { get; set; }
+        public string? SKFapprvBy{ get; set; }
+        public string? RejectionRemark { get; set; }
+        [NotMapped] public decimal EditTravel { get; set; }
+        [NotMapped] public decimal EditFood { get; set; }
+        [NotMapped] public decimal EditAccomodation { get; set; }
+        [NotMapped] public decimal EditOther { get; set; }
+
+        [NotMapped] public bool IsEditing { get; set; }
+        [NotMapped] public decimal EditAmount { get; set; }
+        public void StartEdit()
+        {
+            EditTravel = Travel ?? 0; 
+            EditFood = Food ?? 0;
+            EditAccomodation = Accomodation ?? 0;
+            EditOther = Other ?? 0;
+            IsEditing = true;
+        }
+    }
+}

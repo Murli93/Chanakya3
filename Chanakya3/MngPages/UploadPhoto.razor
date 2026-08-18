@@ -1,0 +1,372 @@
+﻿@page "/uploadphoto/{EmpCode}"
+@layout BlankLayout
+
+@using System.Drawing
+@using System.Drawing.Imaging
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@inject IConfiguration Configuration
+@inject IJSRuntime JSRuntime
+@inject Chanakya3.Data.DbCntx DbCntx
+
+<h4>Upload Photo (@EmpCode)</h4>
+
+<div class="mb-3">
+    <InputFile OnChange="OnFileChange" accept="image/*" />
+</div>
+
+@if (!string.IsNullOrEmpty(displayDataUrl))
+{
+    <div class="d-flex align-items-start mb-3">
+        <!-- Left column: image, left/right buttons (bottom), zoom, save/reset -->
+        <div>
+            <div class="mb-2">
+                <img src="@displayDataUrl" style="border:1px solid #ccc; width:300px; height:400px; object-fit:cover;" alt="Cropped preview" />
+            </div>
+
+            <!-- Left / Right buttons remain under the image -->
+            <div class="d-flex justify-content-center mb-3">
+                <button class="btn btn-sm btn-secondary me-2" @onclick="() => Move(-step, 0)">Left</button>
+                <button class="btn btn-sm btn-secondary" @onclick="() => Move(step, 0)">Right</button>
+            </div>
+
+            <!-- Zoom controls -->
+            <div class="btn-group mb-3 ms-2" role="group">
+                <button class="btn btn-sm btn-secondary" @onclick="ZoomOut" disabled="@(_scale <= 1)">Zoom Out</button>
+                <span class="btn btn-sm btn-light" style="pointer-events:none;">Zoom: @_scale.ToString("0.0")x</span>
+                <button class="btn btn-sm btn-secondary" @onclick="ZoomIn" disabled="@(_scale >= 4)">Zoom In</button>
+            </div>
+
+            <!-- Save / Reset -->
+            <div class="mt-2">
+                <button class="btn btn-primary me-2" @onclick="SaveCrop">Save</button>
+                <button class="btn btn-outline-secondary" @onclick="ResetPosition">Reset</button>
+            </div>
+        </div>
+
+        <!-- Right column: Up / Down vertically aligned to the image -->
+        <div class="ms-3 d-flex flex-column justify-content-center">
+            <button class="btn btn-sm btn-secondary mb-2" style="width:64px;" @onclick="() => Move(0, -step)">Up</button>
+            <button class="btn btn-sm btn-secondary" style="width:64px;" @onclick="() => Move(0, step)">Down</button>
+        </div>
+    </div>
+}
+@if (!string.IsNullOrEmpty(statusMessage))
+{
+    <div class="mt-2 text-muted">@statusMessage</div>
+}
+
+@code {
+    [Parameter] public string EmpCode { get; set; } = string.Empty;
+    private const long MaxFileSize = 8 * 1024 * 1024; // 8 MB
+    private byte[]? originalBytes;
+    private Bitmap? originalBitmap;
+    private string? displayDataUrl;
+    private string? statusMessage;
+
+    // Crop offsets (top-left) in pixels
+    private int offsetX = 0;
+    private int offsetY = 0;
+
+    // movement step in pixels
+    private int step = 40;
+
+    // target aspect ratio: width:height = 3:4
+    private readonly int aspectW = 3;
+    private readonly int aspectH = 4;
+
+    // Zoom scale (1.0 to 4.0, step 0.5)
+    private double _scale = 1.0;
+
+    private async Task OnFileChange(InputFileChangeEventArgs e)
+    {
+        statusMessage = null;
+        displayDataUrl = null;
+        originalBitmap?.Dispose();
+        originalBitmap = null;
+        originalBytes = null;
+        offsetX = 0;
+        offsetY = 0;
+        _scale = 1.0;
+
+        var file = e.File;
+        if (file == null)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "No file selected.");
+            return;
+        }
+
+        if (!file.ContentType.StartsWith("image/"))
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Only image files (jpg/png) are allowed.");
+            return;
+        }
+
+        if (file.Size > MaxFileSize)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"File too large. Max {MaxFileSize / (1024 * 1024)} MB.");
+            return;
+        }
+
+        try
+        {
+            await using var ms = new MemoryStream();
+            await file.OpenReadStream(MaxFileSize).CopyToAsync(ms);
+            originalBytes = ms.ToArray();
+
+            // load bitmap and fix EXIF orientation if present
+            originalBitmap = LoadBitmapAndFixOrientation(originalBytes);
+
+            // ensure initial offsets at 0,0 and compute preview
+            offsetX = 0;
+            offsetY = 0;
+            _scale = 1.0;
+            UpdateCroppedPreview();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Failed to load image: {ex.Message}");
+        }
+    }
+
+    private Bitmap LoadBitmapAndFixOrientation(byte[] bytes)
+    {
+        // Create image from bytes, read EXIF Orientation (0x0112 / 274) and apply RotateFlip as needed.
+        using var ms = new MemoryStream(bytes);
+        using var img = Image.FromStream(ms);
+
+        try
+        {
+            const int OrientationId = 0x0112; // 274
+            if (img.PropertyIdList != null && Array.IndexOf(img.PropertyIdList, OrientationId) >= 0)
+            {
+                var prop = img.GetPropertyItem(OrientationId);
+                // orientation is stored as short (UInt16)
+                int orientation = BitConverter.ToUInt16(prop.Value, 0);
+
+                RotateFlipType rotateFlip = RotateFlipType.RotateNoneFlipNone;
+                switch (orientation)
+                {
+                    case 1: rotateFlip = RotateFlipType.RotateNoneFlipNone; break;
+                    case 2: rotateFlip = RotateFlipType.RotateNoneFlipX; break;
+                    case 3: rotateFlip = RotateFlipType.Rotate180FlipNone; break;
+                    case 4: rotateFlip = RotateFlipType.Rotate180FlipX; break;
+                    case 5: rotateFlip = RotateFlipType.Rotate90FlipX; break;
+                    case 6: rotateFlip = RotateFlipType.Rotate90FlipNone; break;
+                    case 7: rotateFlip = RotateFlipType.Rotate270FlipX; break;
+                    case 8: rotateFlip = RotateFlipType.Rotate270FlipNone; break;
+                    default: rotateFlip = RotateFlipType.RotateNoneFlipNone; break;
+                }
+
+                if (rotateFlip != RotateFlipType.RotateNoneFlipNone)
+                {
+                    img.RotateFlip(rotateFlip);
+                    // try to remove orientation metadata so it doesn't affect later processing
+                    try { img.RemovePropertyItem(OrientationId); } catch { /* ignore if not removable */ }
+                }
+            }
+        }
+        catch
+        {
+            // ignore EXIF handling errors - use original image
+        }
+
+        // Return a Bitmap copy (so the underlying 'img' can be disposed safely)
+        return new Bitmap(img);
+    }
+
+    private void UpdateCroppedPreview()
+    {
+        if (originalBitmap == null)
+            return;
+
+        // Calculate crop size based on scale
+        int baseW = originalBitmap.Width;
+        int baseH = originalBitmap.Height;
+        if (baseW > baseH)
+        {
+            step = baseH / 20;
+        }
+        else
+        {
+            step = baseW / 20;
+        }
+        // Compute the maximum crop size for the given aspect ratio
+        int cropW = (int)Math.Floor(baseW / _scale);
+        int cropH = (int)Math.Floor(cropW * (double)aspectH / aspectW);
+
+        if (cropH > (int)Math.Floor(baseH / _scale))
+        {
+            cropH = (int)Math.Floor(baseH / _scale);
+            cropW = (int)Math.Floor(cropH * (double)aspectW / aspectH);
+        }
+
+        // Ensure crop stays inside image
+        if (offsetX + cropW > baseW)
+            offsetX = Math.Max(0, baseW - cropW);
+        if (offsetY + cropH > baseH)
+            offsetY = Math.Max(0, baseH - cropH);
+
+        // Perform crop
+        using var cropBmp = new Bitmap(cropW, cropH);
+        using (var g = Graphics.FromImage(cropBmp))
+        {
+            g.DrawImage(originalBitmap, new Rectangle(0, 0, cropW, cropH), new Rectangle(offsetX, offsetY, cropW, cropH), GraphicsUnit.Pixel);
+        }
+
+        // Convert to base64 data URL for display
+        using var outMs = new MemoryStream();
+        cropBmp.Save(outMs, ImageFormat.Jpeg);
+        var base64 = Convert.ToBase64String(outMs.ToArray());
+        displayDataUrl = $"data:image/jpeg;base64,{base64}";
+
+        StateHasChanged();
+    }
+
+    private void Move(int dx, int dy)
+    {
+        if (originalBitmap == null)
+            return;
+
+        int baseW = originalBitmap.Width;
+        int baseH = originalBitmap.Height;
+
+        int cropW = (int)Math.Floor(baseW / _scale);
+        int cropH = (int)Math.Floor(cropW * (double)aspectH / aspectW);
+
+        if (cropH > (int)Math.Floor(baseH / _scale))
+        {
+            cropH = (int)Math.Floor(baseH / _scale);
+            cropW = (int)Math.Floor(cropH * (double)aspectW / aspectH);
+        }
+
+        offsetX = Math.Clamp(offsetX + dx, 0, Math.Max(0, baseW - cropW));
+        offsetY = Math.Clamp(offsetY + dy, 0, Math.Max(0, baseH - cropH));
+
+        UpdateCroppedPreview();
+    }
+
+    private void ResetPosition()
+    {
+        offsetX = 0;
+        offsetY = 0;
+        _scale = 1.0;
+        UpdateCroppedPreview();
+    }
+
+    private void ZoomIn()
+    {
+        if (_scale < 4.0)
+        {
+            _scale += 0.25;
+            if (_scale > 4.0) _scale = 4.0;
+            // offsetX = 0;
+            // offsetY = 0;
+            UpdateCroppedPreview();
+        }
+    }
+
+    private void ZoomOut()
+    {
+        if (_scale > 1.0)
+        {
+            _scale -= 0.25;
+            if (_scale < 1.0) _scale = 1.0;
+            // offsetX = 0;
+            // offsetY = 0;
+            UpdateCroppedPreview();
+        }
+    }
+
+    private async Task SaveCrop()
+    {
+        if (originalBitmap == null || string.IsNullOrWhiteSpace(EmpCode))
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "No image loaded or EmpCode missing.");
+            return;
+        }
+
+        try
+        {
+            int baseW = originalBitmap.Width;
+            int baseH = originalBitmap.Height;
+
+            int cropW = (int)Math.Floor(baseW / _scale);
+            int cropH = (int)Math.Floor(cropW * (double)aspectH / aspectW);
+
+            if (cropH > (int)Math.Floor(baseH / _scale))
+            {
+                cropH = (int)Math.Floor(baseH / _scale);
+                cropW = (int)Math.Floor(cropH * (double)aspectW / aspectH);
+            }
+
+            using var finalBmp = new Bitmap(cropW, cropH);
+            using (var g = Graphics.FromImage(finalBmp))
+            {
+                g.DrawImage(originalBitmap, new Rectangle(0, 0, cropW, cropH), new Rectangle(offsetX, offsetY, cropW, cropH), GraphicsUnit.Pixel);
+            }
+
+            // prepare UNC path from configuration
+            var baseUnc = Configuration["BaseUNC"];
+            if (string.IsNullOrWhiteSpace(baseUnc))
+            {
+                await JSRuntime.InvokeVoidAsync("alert", "Storage path (BaseUNC) not configured.");
+                return;
+            }
+
+            var dir = Path.Combine(baseUnc, "ProfilePhoto");
+            if (!Directory.Exists(dir))
+                Directory.CreateDirectory(dir);
+
+            var fileName = $"{EmpCode}_photo.jpg";
+            var fullPath = Path.Combine(dir, fileName);
+
+            using var fs = new MemoryStream();
+            finalBmp.Save(fs, ImageFormat.Jpeg);
+            var bytes = fs.ToArray();
+            await File.WriteAllBytesAsync(fullPath, bytes);
+
+            // Persist EmpRequest entry
+            try
+            {
+                var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == EmpCode);
+                if (emp == null)
+                {
+                    await JSRuntime.InvokeVoidAsync("alert", "Employee not found for provided EmpCode.");
+                    return;
+                }
+
+                var req = new Chanakya3.Data.EmpRequest
+                {
+                    EmpId = emp.EmpId,
+                    Dt = DateTime.Now,
+                    RqType = "PH",
+                    UploadPath = fullPath
+                };
+
+                DbCntx.Add(req);
+                await DbCntx.SaveChangesAsync();
+            }
+            catch (Exception dbEx)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", $"Saved file but failed to save request: {dbEx.Message}");
+                statusMessage = $"File saved: {fullPath} (request save failed)";
+                return;
+            }
+            // clear preview and in-memory image
+            displayDataUrl = null;
+            originalBitmap?.Dispose();
+            originalBitmap = null;
+            originalBytes = null;
+            offsetX = 0;
+            offsetY = 0;
+            _scale = 1.0;
+
+            statusMessage = $"Photo Saved. It will be approved by HR before preparing IDCard.";
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Save failed: {ex.Message}");
+        }
+    }
+}

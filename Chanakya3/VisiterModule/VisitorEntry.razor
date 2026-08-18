@@ -1,0 +1,239 @@
+﻿@page "/visitorentry"
+@layout BlankLayout
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@implements IDisposable
+
+@inject DbCntx Db
+@inject NavigationManager NavigationManager
+
+<PageTitle>Visitor Management</PageTitle>
+
+<div class="container-fluid">
+
+    <!-- Visitor Entry Form -->
+    <div class="card shadow mb-4">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Visitor Entry</h5>
+        </div>
+
+        <div class="card-body">
+
+            <EditForm Model="@visitor" OnValidSubmit="SaveVisitor">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="row">
+
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Visitor Name *</label>
+                        <InputText class="form-control"
+                                   @bind-Value="visitor.VisitorName" />
+                    </div>
+
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Mobile Number *</label>
+                        <InputText class="form-control"
+                                   @bind-Value="visitor.MobileNo" />
+                    </div>
+
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Company Name</label>
+                        <InputText class="form-control"
+                                   @bind-Value="visitor.CompanyName" />
+                    </div>
+
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Category *</label>
+
+                        <InputSelect class="form-select"
+                                     @bind-Value="visitor.Category">
+
+                            <option value="">-- Select Category --</option>
+                            <option value="Interview">Interview</option>
+                            <option value="Meeting">Meeting</option>
+                            <option value="Vendor">Vendor</option>
+                            <option value="Repair & Maintenance">Repair & Maintenance</option>
+                            <option value="Courier">Courier</option>
+                            <option value="Audit">Audit</option>
+                            <option value="Other">Other</option>
+
+                        </InputSelect>
+                    </div>
+
+                    @if (visitor.Category == "Interview")
+                    {
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Position Applied For</label>
+                            <InputText class="form-control"
+                                       @bind-Value="visitor.PositionAppliedFor" />
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Reference By</label>
+                            <InputText class="form-control"
+                                       @bind-Value="visitor.ReferenceBy" />
+                        </div>
+
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Interview Round</label>
+                            <InputText class="form-control"
+                                       @bind-Value="visitor.InterviewRound" />
+                        </div>
+                    }
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Purpose of Visit *</label>
+                        <InputTextArea class="form-control"
+                                       rows="3"
+                                       @bind-Value="visitor.Purpose" />
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Employee To Meet *</label>
+
+                        <InputSelect class="form-select"
+                                     @bind-Value="visitor.EmployeeId">
+
+                            <option value="0">-- Select Employee --</option>
+
+                            @foreach (var emp in Employees)
+                            {
+                                <option value="@emp.EmpId">
+                                    @emp.EmpName (@emp.EmpCode)
+                                </option>
+                            }
+
+                        </InputSelect>
+                    </div>
+
+                    <div class="col-md-12 mb-3">
+                        <label class="form-label">Remarks</label>
+                        <InputTextArea class="form-control"
+                                       rows="2"
+                                       @bind-Value="visitor.Remarks" />
+                    </div>
+
+                    <div class="col-md-12">
+                        <button type="submit"
+                                class="btn btn-success"
+                                disabled="@saving">
+
+                            @if (saving)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+
+                            Save Visitor
+                        </button>
+                    </div>
+
+                </div>
+
+            </EditForm>
+
+            @* @if (!string.IsNullOrWhiteSpace(lastApprovalUrl))
+            {
+                <div class="alert alert-info mt-3">
+                    <strong>Approval Link:</strong><br />
+                    @lastApprovalUrl
+                </div>
+            } *@
+
+        </div>
+    </div>
+
+</div>
+
+@code
+{
+    private VisitorMaster visitor = new();
+    private List<VisitorEmployeeDto> Employees = new();
+    private List<VisitorMaster> Visitors = new();
+
+    private bool saving = false;
+    private string? lastApprovalUrl;
+    private System.Threading.Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmployees();
+        await LoadVisitors();
+
+        timer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadVisitors();
+                StateHasChanged();
+            });
+
+        }, null, 10000, 10000);
+    }
+
+    private async Task LoadEmployees()
+    {
+        Employees = await Db.VisitorEmployees
+            .FromSqlRaw("EXEC Visitor_GetEmployees")
+            .ToListAsync();
+    }
+
+    private async Task LoadVisitors()
+    {
+        Visitors = await Db.VisitorMaster
+            .Include(x => x.Employee)
+            .Where(x => x.VisitDate.Date == DateTime.Today)
+            .OrderByDescending(x => x.VisitDate)
+            .ToListAsync();
+    }
+
+    private async Task SaveVisitor()
+    {
+        try
+        {
+            saving = true;
+
+            visitor.VisitDate = DateTime.Now;
+            visitor.Status = "Pending";
+            visitor.ApprovalTime = null;
+            visitor.ApprovalToken = Guid.NewGuid();
+
+            Db.VisitorMaster.Add(visitor);
+
+            await Db.SaveChangesAsync();
+
+            lastApprovalUrl =
+                $"{NavigationManager.BaseUri}visitorapproval/{visitor.ApprovalToken}";
+            
+            //trigger to send sms to be added here
+
+            await Db.Database.ExecuteSqlInterpolatedAsync($@"
+                EXEC VistorAppSendSMS
+                    @EmpId = {visitor.EmployeeId},
+                    @VisitDate = {visitor.VisitDate.Date}");
+
+            visitor = new VisitorMaster();
+
+            await LoadVisitors();
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private string GetStatusClass(string? status)
+    {
+        return status switch
+        {
+            "Approved" => "badge bg-success",
+            "Rejected" => "badge bg-danger",
+            _ => "badge bg-warning text-dark"
+        };
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+    }
+}

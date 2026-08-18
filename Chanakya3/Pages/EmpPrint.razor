@@ -1,0 +1,405 @@
+﻿@page "/emp-print"
+@using Chanakya3.Data
+@inject Chanakya3.Data.DbCntx DbContext
+@inject IJSRuntime JSRuntime
+@using System.Text.Json
+
+<div class="noprint mb-3">
+    <label>Select Employee: </label>
+    <select @onchange="OnEmployeeChanged" class="form-select" style="width: 300px; display: inline-block;">
+        <option value="">-- Select --</option>
+        @foreach (var emp in employees)
+        {
+            <option value="@emp.SEId">@emp.EmpName (@emp.Mobileno)</option>
+        }
+    </select>
+    <button class="btn btn-primary ms-2" @onclick="() => PrintPage(sectionId)">Print</button>
+</div>
+
+@if (selectedEmp != null)
+{
+    var photoDoc = ParseDocuments(selectedEmp.Documents).FirstOrDefault(doc => doc.FileType == "Photo");
+
+    <div id="print-a4" class="print-a4">
+        <div class="emp-header d-flex justify-content-between align-items-start">
+            <div>
+                <h2>Employee Details</h2>
+                <h4>@selectedEmp.EmpName (@selectedEmp.SEId)</h4>
+            </div>
+            @if (photoDoc != null)
+            {
+                <div>
+                    <img src="@photoDoc.FilePath" alt="Profile Photo" style="width: 100px; height: auto; border-radius: 8px;" />
+                </div>
+            }
+        </div>
+        <div class="emp-details-grid">
+
+
+            <div class="emp-row">
+                <div class="emp-label">Employee Code</div>
+                <div class="emp-value">@selectedEmp.SEId</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Name</div>
+                <div class="emp-value">@selectedEmp.EmpName</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Phone</div>
+                <div class="emp-value">
+                    @selectedEmp.Mobileno
+                    @if (!string.IsNullOrWhiteSpace(selectedEmp.Phone1))
+                    {
+                        <span>, @selectedEmp.Phone1</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(selectedEmp.Phone2))
+                    {
+                        <span>, @selectedEmp.Phone2</span>
+                    }
+                </div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Location</div>
+                <div class="emp-value">@selectedEmp.PostingCity</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Designation ID</div>
+                <div class="emp-value">@selectedEmp.DesignId</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Father Name</div>
+                <div class="emp-value">@selectedEmp.FatherName</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Adhar Number</div>
+                <div class="emp-value">@selectedEmp.AdharNo</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Address</div>
+                <div class="emp-value">@selectedEmp.Address</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Pincode</div>
+                <div class="emp-value">@selectedEmp.Pincode</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">State</div>
+                <div class="emp-value">@selectedEmp.State</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">City</div>
+                <div class="emp-value">@selectedEmp.City</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Gender</div>
+                <div class="emp-value">@selectedEmp.Gender</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Marital Status</div>
+                <div class="emp-value">@selectedEmp.MaritalSt</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Blood Group</div>
+                <div class="emp-value">@selectedEmp.Bloodgrp</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Date of Birth</div>
+                <div class="emp-value">@(selectedEmp.Dob?.ToString("dd-MM-yyyy") ?? "NA")</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Bank Name</div>
+                <div class="emp-value">@selectedEmp.BkName</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Bank Branch</div>
+                <div class="emp-value">@selectedEmp.BkBranch</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Bank Account</div>
+                <div class="emp-value">@selectedEmp.BkAcc</div>
+            </div>
+
+            <div class="emp-row">
+                <div class="emp-label">Permanent Address</div>
+                <div class="emp-value">@selectedEmp.PerAddr</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Permanent State</div>
+                <div class="emp-value">@selectedEmp.PerState</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Permanent City</div>
+                <div class="emp-value">@selectedEmp.PerCity</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Permanent Pin</div>
+                <div class="emp-value">@selectedEmp.Perpin</div>
+            </div>
+            <div class="emp-row">
+                <div class="emp-label">Process ID</div>
+                <div class="emp-value">@selectedEmp.PrcId</div>
+            </div>
+            <div class="emp-row">
+                <h5 class="emp-label mt-4 mb-2 border-bottom pb-1">Academic Details</h5>
+            </div>
+
+            <div class="emp-row">
+                <div style="padding-left: 30px">
+                <table class="table table-bordered table-sm w-auto">
+                    <thead>
+                        <tr>
+                            <th>Exam</th>
+                            <th>School/College</th>
+                            <th>University/Board</th>
+                            <th>Passing Year</th>
+                            <th>Percentage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in ParseAchedemic(selectedEmp.Achedemic))
+                        {
+                            <tr>
+                                <td>@item.Exam</td>
+                                <td>@item.SchoolCollage</td>
+                                <td>@item.UniversityBoard</td>
+                                <td>@item.PassingYear</td>
+                                <td>@item.Percentage</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            </div>
+
+
+            <div class="emp-row">
+                <h5 class="emp-label mt-4 mb-2 border-bottom pb-1">Family</h5>
+            </div>
+            <div class="emp-row">
+                <div style="padding-left: 30px">
+                    <table class="table table-bordered table-sm w-auto">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Relation</th>
+                                <th>Age</th>
+                                <th>Occupation</th>
+                                <th>Income</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in ParseFamily(selectedEmp.Family))
+                            {
+                                <tr>
+                                    <td>@item.Name</td>
+                                    <td>@item.Relation</td>
+                                    <td>@item.Age</td>
+                                    <td>@item.Occupation</td>
+                                    <td>@item.Income</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="emp-row">
+                <h5 class="emp-label mt-4 mb-2 border-bottom pb-1">Reference</h5>
+            </div>
+            <div class="emp-row">
+                <div style="padding-left: 30px">
+                    <table class="table table-bordered table-sm w-auto">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Relation</th>
+                                <th>Address</th>
+                                <th>Phone</th>
+                                <th>Occupation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in ParseReferences(selectedEmp.Reference))
+                            {
+                                <tr>
+                                    <td>@item.Name</td>
+                                    <td>@item.Relation</td>
+                                    <td>@item.Address</td>
+                                    <td>@item.PhoneNo</td>
+                                    <td>@item.Occupation</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="emp-row">
+                <h5 class="emp-label mt-4 mb-2 border-bottom pb-1">Experience</h5>
+            </div>
+
+            <div class="emp-row">
+                <div style="padding-left: 30px">
+                    <table class="table table-bordered table-sm w-auto">
+                        <thead>
+                            <tr>
+                                <th>Company</th>
+                                <th>Designation</th>
+                                <th>From Date</th>
+                                <th>To Date</th>
+                                <th>Salary</th>
+                                <th>Reason for Leaving</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in ParseExperience(selectedEmp.Experience))
+                            {
+                                <tr>
+                                    <td>@item.Company</td>
+                                    <td>@item.Designation</td>
+                                    <td>@item.FromDOJ.ToString("dd-MMM-yyyy")</td>
+                                    <td>@item.DOL.ToString("dd-MMM-yyyy")</td>
+                                    <td>@item.Salary</td>
+                                    <td>@item.ReasonForLeaving</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                
+            </div>
+
+            <div class="emp-row">
+                <h5 class="emp-label mt-4 mb-2 border-bottom pb-1">Document Submitted By Employee</h5>
+            </div>
+            <div class="emp-row">
+                <div class="emp-value" style="padding-left:30px">
+                    <ol>
+                        @foreach (var doc in ParseDocuments(selectedEmp.Documents))
+                        {
+                            <li>@doc.FileType</li>
+                        }
+                    </ol>
+                </div>
+            </div>
+
+
+
+        </div>
+    </div>
+}
+
+@code {
+    private List<Emp_SelfEntry> employees = new();
+    private Emp_SelfEntry? selectedEmp;
+    private string? selectedEmpId;
+
+    private string sectionId = "print-a4";
+
+    private async Task PrintPage(string id)
+    {
+        await JSRuntime.InvokeVoidAsync("printSection", id);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        employees = DbContext.emp_SelfEntry.OrderBy(e => e.EmpName).ToList();
+    }
+
+    private bool CanPrint => selectedEmp != null;
+
+    private async Task OnEmployeeChanged(ChangeEventArgs e)
+    {
+        selectedEmpId = e.Value?.ToString();
+        selectedEmp = employees.FirstOrDefault(emp => emp.SEId.ToString() == selectedEmpId);
+        StateHasChanged();
+    }
+
+
+
+
+    private List<Achedemic> ParseAchedemic(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new List<Achedemic>();
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<Achedemic>>(json) ?? new List<Achedemic>();
+        }
+        catch
+        {
+            // Optional: log or return fallback
+            return new List<Achedemic>();
+        }
+    }
+
+    private List<Family> ParseFamily(string? familyJson)
+    {
+        if (string.IsNullOrWhiteSpace(familyJson))
+            return new List<Family>();
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<Family>>(familyJson) ?? new List<Family>();
+        }
+        catch
+        {
+            // Optional: log or handle error
+            return new List<Family>();
+        }
+    }
+
+
+
+    private List<Reference> ParseReferences(string? referenceJson)
+    {
+        if (string.IsNullOrWhiteSpace(referenceJson))
+            return new List<Reference>();
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<Reference>>(referenceJson) ?? new List<Reference>();
+        }
+        catch
+        {
+            // Optional: Log error or show fallback
+            return new List<Reference>();
+        }
+    }
+
+    private List<Experience> ParseExperience(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new List<Experience>();
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<Experience>>(json) ?? new List<Experience>();
+        }
+        catch
+        {
+            // Optional: log or handle deserialization issues
+            return new List<Experience>();
+        }
+    }
+
+
+    private List<Document> ParseDocuments(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return new();
+        try
+        {
+            return JsonSerializer.Deserialize<List<Document>>(json) ?? new();
+        }
+        catch
+        {
+            return new();
+        }
+    }
+
+
+
+}

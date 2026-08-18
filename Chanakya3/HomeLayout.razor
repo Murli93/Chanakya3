@@ -1,0 +1,376 @@
+﻿@page "/HomeLayout"
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="css/site.css?v=@DateTime.Now.Ticks" />
+<link rel="stylesheet" href="css/home.css?v=@DateTime.Now.Ticks" />
+<link rel="stylesheet" href="css/siteB.css?v=@DateTime.Now.Ticks" />
+<link rel="stylesheet" href="css/siteC.css?v=@DateTime.Now.Ticks" />
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+<script src="js/printsection.js?v=@DateTime.Now.Ticks"></script>
+
+<div class="page-wrapper">
+    <nav class="navbar-vertical" id="sidebar">
+        <div class="logo-section text-center p-3">
+            <img src="Images/Chanakya3 512.png" alt="Chanakya Logo" class="logo-img mb-2" style="max-height: 60px;" />
+            <div class="user-meta">
+                <p class="mb-0 fw-bold" style="font-size: 0.85rem">@empCode</p>
+                <p class="text-muted" style="font-size: 0.75rem">@empName</p>
+            </div>
+            <button class="btn btn-sm sidebar-toggler" @onclick="ToggleSidebar">
+                <i class="fas fa-chevron-left toggle-icon"></i>
+            </button>
+        </div>
+
+        <div class="navbar-collapse-custom" id="navbarNav">
+            <ul class="navbar-nav-custom flex-column list-unstyled px-2">
+
+                <li class="nav-item mb-1">
+                    <a class="@GetNavLinkClass("/Home") d-flex align-items-center p-2 rounded text-decoration-none" href="/Home">
+                        <i class="fas fa-house nav-icon me-3"></i>
+                        <span class="nav-text">Home</span>
+                    </a>
+                </li>
+
+                <li class="nav-item-custom has-submenu mb-1">
+                    <a class="nav-link-custom d-flex align-items-center p-2 rounded text-decoration-none @(IsSubmenuExpanded["HR"] ? "active" : "")"
+                       @onclick="@(() => ToggleSubmenu("HR"))" style="cursor:pointer;">
+                        <i class="fas fa-users nav-icon me-3"></i>
+                        <span class="nav-text">HR Mngmnt</span>
+                        <i class="fas @(IsSubmenuExpanded["HR"] ? "fa-chevron-down" : "fa-chevron-right") ms-auto small"></i>
+                    </a>
+                    @if (IsSubmenuExpanded["HR"])
+                    {
+                        <ul class="submenu list-unstyled ps-4 mt-1">
+                            <li><a href="/Postjob" class="@GetNavLinkClass("/Postjob") p-1 d-block text-decoration-none small">Post Jobs</a></li>
+                            <li><a href="/JobAppList" class="@GetNavLinkClass("/JobAppList") p-1 d-block text-decoration-none small">Job Applications</a></li>
+                            <li><a href="/Interview" class="@GetNavLinkClass("/Interview") p-1 d-block text-decoration-none small">Interview</a></li>
+                            <li><a href="/InterviewPattern" class="@GetNavLinkClass("/InterviewPattern") p-1 d-block text-decoration-none small">Interview Patterns</a></li>
+                            <li><a href="/Appointment" class="@GetNavLinkClass("/Appointment") p-1 d-block text-decoration-none small">Appointment</a></li>
+                            <li><a href="/Induction" class="@GetNavLinkClass("/Induction") p-1 d-block text-decoration-none small">Induction</a></li>
+                        </ul>
+                    }
+                </li>
+
+                <li class="nav-item-custom has-submenu mb-1">
+                    <a class="nav-link-custom d-flex align-items-center p-2 rounded text-decoration-none @(IsSubmenuExpanded["EF"] ? "active" : "")"
+                       @onclick="@(() => ToggleSubmenu("EF"))" style="cursor:pointer;">
+                        <i class="fas fa-user-tie nav-icon me-3"></i>
+                        <span class="nav-text">Employee Mngmnt</span>
+                        <i class="fas @(IsSubmenuExpanded["EF"] ? "fa-chevron-down" : "fa-chevron-right") ms-auto small"></i>
+                    </a>
+                    @if (IsSubmenuExpanded["EF"])
+                    {
+                        <ul class="submenu list-unstyled ps-4 mt-1">
+                            <li><a href="/EmployeeFolder" class="@GetNavLinkClass("/EmployeeFolder") p-1 d-block text-decoration-none small">Employee Folder</a></li>
+                            <li><a href="/approvephoto" class="@GetNavLinkClass("/approvephoto") p-1 d-block text-decoration-none small">Photo Upload Request</a></li>
+                            <li><a href="/IDCards" class="@GetNavLinkClass("/IDCards") p-1 d-block text-decoration-none small">ID Card Print</a></li>
+                            <li><a href="/security" class="@GetNavLinkClass("/security") p-1 d-block text-decoration-none small">Employee Permissions</a></li>
+                            <li><a href="/empdoc" class="@GetNavLinkClass("/empdoc") p-1 d-block text-decoration-none small">Employee Naps Data</a></li>
+                        </ul>
+                    }
+                </li>
+
+                <li class="nav-item-custom has-submenu mb-1">
+                    <a class="nav-link-custom d-flex align-items-center p-2 rounded text-decoration-none @(IsSubmenuExpanded["Assets"] ? "active" : "")"
+                       @onclick="@(() => ToggleSubmenu("Assets"))" style="cursor:pointer;">
+                        <i class="fas fa-box-open nav-icon me-3"></i>
+                        <span class="nav-text">Assets Mngmnt</span>
+                        <i class="fas @(IsSubmenuExpanded["Assets"] ? "fa-chevron-down" : "fa-chevron-right") ms-auto small"></i>
+                    </a>
+
+                    @if (IsSubmenuExpanded["Assets"])
+                    {
+                        <ul class="submenu list-unstyled ps-4 mt-1">
+                            <li><a href="/assetmaster" class="@GetNavLinkClass("/assetmaster") p-1 d-block text-decoration-none small">Asset Master</a></li>
+                            <li><a href="/assetpurchase" class="@GetNavLinkClass("/assetpurchase") p-1 d-block text-decoration-none small">Asset Purchase</a></li>
+                            <li><a href="/assetrent" class="@GetNavLinkClass("/assetrent") p-1 d-block text-decoration-none small">Asset Rent</a></li>
+                            <li><a href="/assetvendor" class="@GetNavLinkClass("/assetvendor") p-1 d-block text-decoration-none small">Asset Vendor</a></li>
+                            <li><a href="/assetmove" class="@GetNavLinkClass("/assetmove") p-1 d-block text-decoration-none small">Asset Movement</a></li>
+                            <li><a href="/assetpo" class="@GetNavLinkClass("/assetpo") p-1 d-block text-decoration-none small">Asset Purchase Order</a></li>
+                        </ul>
+                    }
+
+                    @*<ul class="submenu" style="display: @(IsSubmenuExpanded["Assets"] ? "block" : "none");">
+                        <li class="nav-item-custom">
+                            <a class="@GetNavLinkClass("/assetmaster")" href="/assetmaster">
+                                <i class="fas fa-boxes nav-icon"></i>
+                                <span class="nav-text">Asset Master</span>
+                            </a>
+                        </li> 
+                        <li class="nav-item-custom">
+                            <a class="@GetNavLinkClass("/assetpurchase")" href="/assetpurchase">
+                                <i class="fas fa-boxes nav-icon"></i>
+                                <span class="nav-text">Asset Purchase</span>
+                            </a>
+                        </li>
+                        <li class="nav-item-custom">
+                            <a class="@GetNavLinkClass("/assetrent")" href="/assetrent">
+                                <i class="fas fa-boxes nav-icon"></i>
+                                <span class="nav-text">Asset Rent</span>
+                            </a>
+                        </li>
+                        <li class="nav-item-custom">
+                            <a class="@GetNavLinkClass("/assetvendor")" href="/assetvendor">
+                                <i class="fas fa-boxes nav-icon"></i>
+                                <span class="nav-text">Asset Vendor</span>
+                            </a>
+                        </li>
+                        <li class="nav-item-custom">
+                            <a class="@GetNavLinkClass("/assetmove")" href="/assetmove">
+                                <i class="fas fa-boxes nav-icon"></i>
+                                <span class="nav-text">Asset Movement</span>
+                            </a>
+                        </li>
+                        <li class="nav-item-custom">
+                            <a class="@GetNavLinkClass("/assetpo")" href="/assetpo">
+                                <i class="fas fa-boxes nav-icon"></i>
+                                <span class="nav-text">Asset Purchase Order</span>
+                            </a>
+                        </li>
+                    </ul>*@
+                </li>
+
+                <li class="nav-item-custom has-submenu mb-1">
+                    <a class="nav-link-custom d-flex align-items-center p-2 rounded text-decoration-none @(IsSubmenuExpanded["Dashboards"] ? "active" : "")"
+                       @onclick="@(() => ToggleSubmenu("Dashboards"))" style="cursor:pointer;">
+                        <i class="fas fa-calendar-check nav-icon me-3"></i>
+                        <span class="nav-text">Attendance Mngmnt</span>
+                        <i class="fas @(IsSubmenuExpanded["Dashboards"] ? "fa-chevron-down" : "fa-chevron-right") ms-auto small"></i>
+                    </a>
+                    @if (IsSubmenuExpanded["Dashboards"])
+                    {
+                        <ul class="submenu list-unstyled ps-4 mt-1">
+                            <li><a href="/dashboard" class="@GetNavLinkClass("/dashboard") p-1 d-block text-decoration-none small">My Dashboard</a></li>
+                            <li><a href="/Teamdashboard" class="@GetNavLinkClass("/Teamdashboard") p-1 d-block text-decoration-none small">Team Dashboard</a></li>
+                            <li><a href="/ManualAtt" class="@GetNavLinkClass("/ManualAtt") p-1 d-block text-decoration-none small">Manual Attendance</a></li>
+                            <li><a href="/AttReq" class="@GetNavLinkClass("/AttReq") p-1 d-block text-decoration-none small">Attendance Request</a></li>
+                            <li><a href="/LeaveReq" class="@GetNavLinkClass("/LeaveReq") p-1 d-block text-decoration-none small">Leave Request</a></li>
+                            <li><a href="/ExceptonApprove" class="@GetNavLinkClass("/ExceptonApprove") p-1 d-block text-decoration-none small">Exception Approve</a></li>
+                            <li><a href="/LeaveApprove" class="@GetNavLinkClass("/LeaveApprove") p-1 d-block text-decoration-none small">Leave Approve</a></li>
+                            <li><a href="/ManageShiftJob" class="@GetNavLinkClass("/ManageShiftJob") p-1 d-block text-decoration-none small">ManageShiftJob</a></li>
+                        
+                        </ul>
+                    }
+                </li>
+
+                <li class="nav-item mt-4 border-top pt-2">
+                    <a class="nav-link-custom d-flex align-items-center p-2 rounded text-decoration-none text-danger" href="Logout">
+                        <i class="fas fa-sign-out-alt nav-icon me-3"></i>
+                        <span class="nav-text">Logout</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="main-content" id="main-content">
+        <header class="enterprise-topbar">
+            <div>
+                <p class="enterprise-breadcrumb">CHANAKYA ONE / WORKFORCE OPERATIONS</p>
+                <strong>Employee Services Portal</strong>
+            </div>
+            <div class="enterprise-user">
+                <button type="button" class="enterprise-icon-button" title="Notifications"><i class="fas fa-bell"></i><span></span></button>
+                <div class="enterprise-avatar">@(string.IsNullOrWhiteSpace(empName) ? "U" : empName.Substring(0, 1).ToUpper())</div>
+                <div class="enterprise-user-copy"><b>@(string.IsNullOrWhiteSpace(empName) ? "Loading profile…" : empName)</b><small>@empCode</small></div>
+            </div>
+        </header>
+        <section class="enterprise-content">
+            <CascadingValue Value="SideMenuWidth">
+                @Body
+            </CascadingValue>
+        </section>
+    </div>
+</div>
+
+
+@code {
+
+    private string CurrentUri { get; set; }
+    private string empCode = "";
+    private string empName = "";
+    private bool _checkedAuth = false;
+    public int SideMenuWidth { get; set; } = 240; // default width
+
+    // Call this when menu is toggled
+    public void SetSideMenuWidth(int width)
+    {
+        SideMenuWidth = width;
+        StateHasChanged();
+    }
+
+
+    // Correctly initialize the dictionary with default states
+    private Dictionary<string, bool> IsSubmenuExpanded = new Dictionary<string, bool>
+    {
+        { "HR", false },
+        { "Assets", false },
+        { "Dashboards", false },
+        { "Request", false },
+        {"Approve",false},
+        {"EF",false}
+    };
+
+    protected override void OnInitialized()
+    {
+        CurrentUri = NavigationManager.Uri;
+        NavigationManager.LocationChanged += OnLocationChanged;
+
+
+        CheckAndExpandSubmenuForCurrentPage();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_checkedAuth)
+        {
+            _checkedAuth = true;
+            empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+            empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+
+            if (string.IsNullOrEmpty(empCode) || string.IsNullOrEmpty(empName))
+            {
+                // You might want to prevent recursive redirects if the login page is also using HomeLayout
+                // For a typical setup, the login page would have a different layout or no layout.
+                NavigationManager.NavigateTo("/login");
+            }
+            StateHasChanged();
+        }
+    }
+
+    private void OnLocationChanged(object sender, LocationChangedEventArgs e)
+    {
+        CurrentUri = e.Location;
+        // Remove or comment out the following line:
+        // CheckAndExpandSubmenuForCurrentPage();
+        StateHasChanged();
+    }
+
+    void IDisposable.Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+
+    // Toggles the expanded state of a specific submenu
+    private void ToggleSubmenu(string submenuKey)
+    {
+        // Ensure the key exists before attempting to toggle
+        if (IsSubmenuExpanded.ContainsKey(submenuKey))
+        {
+            IsSubmenuExpanded[submenuKey] = !IsSubmenuExpanded[submenuKey];
+            StateHasChanged(); // Re-render to show the submenu
+        }
+        else
+        {
+            Console.WriteLine($"Warning: Submenu key '{submenuKey}' not found in IsSubmenuExpanded dictionary.");
+        }
+    }
+
+    // Helper to check if a submenu should be expanded based on the current URI
+    private bool GetSubmenuActiveState(string submenuKey, List<string> childHrefs)
+    {
+        var currentPath = new Uri(CurrentUri).AbsolutePath;
+        foreach (var href in childHrefs)
+        {
+            var linkPath = new Uri(NavigationManager.BaseUri + href.TrimStart('/')).AbsolutePath;
+            if (currentPath.Equals(linkPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return true; // One of the submenu's children is active
+            }
+        }
+        return false;
+    }
+
+    // Automatically expands the relevant submenu if a child link is active
+    private void CheckAndExpandSubmenuForCurrentPage()
+    {
+        // // Define all child links for each submenu
+        // var hrLinks = new List<string> { "/Postjob", "/JobAppList", "/Interview", "/InterviewPattern", "/Appointment", "/Induction", "/security" };
+        // var assetLinks = new List<string> { "/assetpurchase" };
+        // var dashboardLinks = new List<string> { "/dashboard", "/Teamdashboard" };
+        // var requestLinks = new List<string> { "/AttReq","/LeaveReq" };
+        // var approveLinks = new List<string> { "/ExceptonApprove", "/LeaveApprove" };
+        // // Ensure keys exist before accessing
+        // if (IsSubmenuExpanded.ContainsKey("HR"))
+        //     IsSubmenuExpanded["HR"] = GetSubmenuActiveState("HR", hrLinks);
+        // if (IsSubmenuExpanded.ContainsKey("Assets"))
+        //     IsSubmenuExpanded["Assets"] = GetSubmenuActiveState("Assets", assetLinks);
+        // if (IsSubmenuExpanded.ContainsKey("Dashboards"))
+        //     IsSubmenuExpanded["Dashboards"] = GetSubmenuActiveState("Dashboards", dashboardLinks);
+        // if (IsSubmenuExpanded.ContainsKey("Request"))
+        //     IsSubmenuExpanded["Request"] = GetSubmenuActiveState("Request", assetLinks);
+        // if (IsSubmenuExpanded.ContainsKey("Approve"))
+        //     IsSubmenuExpanded["Approve"] = GetSubmenuActiveState("Approve", assetLinks);
+     
+        var hrLinks = new List<string> { "/Postjob", "/JobAppList", "/Interview", "/InterviewPattern", "/Appointment", "/Induction" };
+        var assetLinks = new List<string> { "/assetmaster", "/assetpurchase", "/assetrent" };
+        var attendLinks = new List<string> { "/dashboard", "/Teamdashboard", "/ManualAtt" };
+
+        if (hrLinks.Any(l => CurrentUri.Contains(l))) IsSubmenuExpanded["HR"] = true;
+        if (assetLinks.Any(l => CurrentUri.Contains(l))) IsSubmenuExpanded["Assets"] = true;
+        if (attendLinks.Any(l => CurrentUri.Contains(l))) IsSubmenuExpanded["Dashboards"] = true;
+    
+    }
+
+
+    private string GetNavLinkClass(string href)
+    {
+        var currentPath = new Uri(CurrentUri).AbsolutePath;
+        var linkPath = new Uri(NavigationManager.BaseUri + href.TrimStart('/')).AbsolutePath;
+        return currentPath.Equals(linkPath, StringComparison.OrdinalIgnoreCase)
+            ? "nav-link-custom active"
+            : "nav-link-custom";
+    }
+
+    // JavaScript function to toggle sidebar
+    private async Task ToggleSidebar()
+    {
+        await JSRuntime.InvokeVoidAsync("toggleSidebar");
+        await UpdateSidebarWidthAsync();
+    }
+    public async Task UpdateSidebarWidthAsync()
+    {
+        SideMenuWidth = await JSRuntime.InvokeAsync<int>("getSidebarWidth");
+        StateHasChanged();
+    }
+}
+
+<script>
+    // This JavaScript function will be called from C#
+    window.toggleSidebar = () => {
+        const sidebar = document.getElementById('sidebar');
+        const mainContent = document.getElementById('main-content');
+        if (sidebar && mainContent) {
+            sidebar.classList.toggle('collapsed');
+            mainContent.classList.toggle('collapsed');
+            // Save state
+            localStorage.setItem('sidebar-collapsed', sidebar.classList.contains('collapsed'));
+        }
+    };
+
+    window.getSidebarWidth = () => {
+        const sidebar = document.getElementById('sidebar');
+        return sidebar ? sidebar.offsetWidth : 0;
+    };
+
+    window.restoreSidebarState = () => {
+        const sidebar = document.getElementById('sidebar');
+        const mainContent = document.getElementById('main-content');
+        const collapsed = localStorage.getItem('sidebar-collapsed') === 'true';
+        if (sidebar && mainContent) {
+            if (collapsed) {
+                sidebar.classList.add('collapsed');
+                mainContent.classList.add('collapsed');
+            } else {
+                sidebar.classList.remove('collapsed');
+                mainContent.classList.remove('collapsed');
+            }
+        }
+    };
+</script>
+

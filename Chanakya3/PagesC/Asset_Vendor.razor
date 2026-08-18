@@ -1,0 +1,639 @@
+﻿@page "/assetvendor"
+@using Chanakya3.Data
+@layout HomeLayout
+
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using Blazorise.RichTextEdit
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DbCntxB DbCntxB
+@inject Chanakya3.Data.DbCntxAss DbCntxAss
+@inject IWebHostEnvironment Env
+@inject IConfiguration Configuration
+
+
+@if (showAddVendorTile)
+{
+    <h3 class="mb-3">@((isViewing ? "View Vendor" : (isEditing ? "Edit Vendor" : "Add Vendor")))</h3>
+
+    <EditForm EditContext="editContext" OnValidSubmit="SaveVendor" OnInvalidSubmit="OnInvalidSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="row mb-2">
+            <div class="col-md-4">
+                <label>Vendor Name</label>
+                <InputText class="form-control" @bind-Value="vendor.VendorName" disabled="@isViewing" />
+                <ValidationMessage For="@(() => vendor.VendorName)" />
+            </div>
+            <div class="col-md-4">
+                <label>Address</label>
+                <InputText class="form-control" @bind-Value="vendor.Address" disabled="@isViewing" />
+            </div>
+
+            <div class="col-md-2">
+                <label>City</label>
+                <InputText class="form-control" @bind-Value="vendor.City" disabled="@isViewing" />
+            </div>
+            <div class="col-md-2">
+                <label>Pin</label>
+                <InputText class="form-control" @bind-Value="vendor.Pin" disabled="@isViewing" />
+            </div>
+            <div class="col-md-3">
+                <label>Contact Person</label>
+                <InputText class="form-control" @bind-Value="vendor.ContactPerson" disabled="@isViewing" />
+            </div>
+            <div class="col-md-3">
+                <label>Email Id</label>
+                <InputText class="form-control" @bind-Value="vendor.MailID" disabled="@isViewing"></InputText>
+            </div>
+            <div class="col-md-3">
+                <label>Mobile No</label>
+                <InputText class="form-control" @bind-Value="vendor.MobileNo" disabled="@isViewing" />
+            </div>
+            <div class="col-md-3">
+                <label>Mobile 2</label>
+                <InputText class="form-control" @bind-Value="vendor.Mobile2" disabled="@isViewing" />
+            </div>
+            <div class="col-md-11">
+                <label>Asset Types</label>
+                @if (!isViewing)
+                {
+                    <div class="border p-2" style="max-height:200px; overflow:auto;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                            @foreach (var at in assetTypeFullForms)
+                            {
+                                <div class="form-check me-3" style="min-width: 180px;">
+                                    <input class="form-check-input" type="checkbox"
+                                           id="@($"ass_{at.Key}")"
+                                           checked="@selectedAssTys.Contains(at.Key)"
+                                           @onchange="e => ToggleAssTy(at.Key, (ChangeEventArgs)e)" />
+                                    <label class="form-check-label" for="@($"ass_{at.Key}")">@at.Value</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="form-control-plaintext">
+                        @if (selectedAssTys != null && selectedAssTys.Any())
+                        {
+                            @string.Join(", ", selectedAssTys.Select(k => assetTypeFullForms.ContainsKey(k) ? assetTypeFullForms[k] : k))
+                        }
+                        else
+                        {
+                            <span class="text-muted">No asset types selected</span>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="col-md-2">
+                <label>PAN Card No</label>
+                <InputText class="form-control" @bind-Value="vendor.PanCardNo" disabled="@isViewing" />
+                <ValidationMessage For="@(() => vendor.PanCardNo)" />
+            </div>
+
+            <div class="col-md-3">
+                <label>GST No</label>
+                <InputText class="form-control" @bind-Value="vendor.GSTNo" disabled="@isViewing" />
+                <ValidationMessage For="@(() => vendor.GSTNo)" />
+            </div>
+            <div class="col-md-2">
+                <label>Bank Name</label>
+                <InputText class="form-control" @bind-Value="vendor.BankName" disabled="@isViewing" />
+                <ValidationMessage For="@(() => vendor.BankName)" />
+            </div>
+            <div class="col-md-3">
+                <label>Bank Account No</label>
+                <InputText class="form-control" @bind-Value="vendor.BankAccountNo" disabled="@isViewing" />
+                <ValidationMessage For="@(() => vendor.BankAccountNo)" />
+            </div>
+
+            <div class="col-md-2">
+                <label>IFSC Code</label>
+                <InputText class="form-control" @bind-Value="vendor.IFSC" disabled="@isViewing" />
+                <ValidationMessage For="@(() => vendor.IFSC)" />
+            </div>
+            <div class="col-md-3">
+                <label>GST Certificate</label>
+                <div>
+                    <InputFile OnChange="OnGstCertChanged" accept="application/pdf" />
+                    @if (!string.IsNullOrEmpty(gstCertName))
+                    {
+                        <div class="text-muted mt-1">Selected: @gstCertName</div>
+                        var gstCertUrl = GetFileApiUrl(vendor.GstCertPath);
+                        <div class="d-flex align-items-center">
+                            <a class="btn btn-sm btn-outline-primary" target="_blank" href="@gstCertUrl">Open GST Certificate</a>
+                        </div>
+
+                    }
+                    else
+                    {
+                        <div class="text-muted mt-1">No GST certificate uploaded</div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <label>Cancelled Cheque</label>
+                <div>
+                   <InputFile OnChange="OnChequeChanged" accept="application/pdf,image/*" />
+                    @if (!string.IsNullOrEmpty(chequeName))
+                    {
+                        <div class="text-muted mt-1">Selected: @chequeName</div>
+                        var canChq = GetFileApiUrl(vendor.ChequePath);
+                        <div class="d-flex align-items-center">
+                            <a class="btn btn-sm btn-outline-primary" target="_blank" href="@canChq">Open Canceled Cheque</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-muted mt-1">None</div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <label>Document 1</label>
+                <div>
+                    <InputFile OnChange="OnDoc1Changed" accept="application/pdf,image/*" />
+                    @if (!string.IsNullOrEmpty(doc1Name)) 
+                    {
+                        <div class="text-muted mt-1">Selected: @doc1Name</div> 
+                        var doc1= GetFileApiUrl(vendor.Doc1);
+                        <div class="d-flex align-items-center">
+                            <a class="btn btn-sm btn-outline-primary" target="_blank" href="@doc1">Open Document 1</a> 
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-muted mt-1">None</div>
+                    }
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Document 2</label>
+                <div>
+                    <InputFile OnChange="OnDoc2Changed" accept="application/pdf,image/*" /> 
+                    @if (!string.IsNullOrEmpty(doc2Name)) 
+                    {
+                        <div class="text-muted mt-1">Selected: @doc2Name</div> 
+                        var doc2 = GetFileApiUrl(vendor.Doc2); 
+                        <div class="d-flex align-items-center">
+                            <a class="btn btn-sm btn-outline-primary" target="_blank" href="@doc2">Open Document 2</a> 
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-muted mt-1">None</div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label>Remarks</label>
+            <InputTextArea class="form-control" @bind-Value="vendor.Remarks" disabled="@isViewing" />
+        </div>
+
+        @if (!string.IsNullOrEmpty(uploadError))
+        {
+            <div class="text-danger mb-2">@uploadError</div>
+        }
+
+        @if (isViewing)
+        {
+            <button type="button" class="btn btn-secondary" @onclick="HideAddVendorTile">Close</button>
+        }
+        else
+        {
+            <!-- use explicit onclick that validates via EditContext before calling SaveVendor -->
+            <button type="button" class="btn btn-success" @onclick="SubmitForm">Save Vendor</button>
+            <button type="button" class="btn btn-secondary ms-2" @onclick="HideAddVendorTile">Cancel</button>
+        }
+    </EditForm>
+}
+else
+{
+    <div class="mb-3">
+        <button class="btn btn-primary" @onclick="ShowAddVendorTile">Add New Vendor</button>
+    </div>
+
+    <hr />
+
+    <h4>Vendor List</h4>
+
+    @if (vendorList == null)
+    {
+        <p><em>Loading...</em></p>
+    }
+    else if (!vendorList.Any())
+    {
+        <p>No vendors available.</p>
+    }
+    else
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Vendor Name</th>
+                    <th>City</th>
+                    <th>Mobile</th>
+                    <th>Mail Id</th>
+                    <th>GST No</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var v in vendorList)
+                {
+                    <tr>
+                        <td>@v.VendorName</td>
+                        <td>@v.City</td>
+                        <td>@v.MobileNo</td>
+                        <td>@v.MailID</td>
+                        <td>@v.GSTNo</td>
+                        <td>
+                            <button class="btn btn-sm btn-secondary me-1" @onclick="() => ViewVendor(v)">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-info" @onclick="() => EditVendor(v)">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private assVendor vendor = new();
+    private List<assVendor> vendorList;
+    private bool isEditing = false;
+    private bool isViewing = false;
+    private bool showAddVendorTile = false;
+
+    // File upload state
+    private IBrowserFile? gstCertFile;
+    private IBrowserFile? chequeFile;
+    private IBrowserFile? doc1File;
+    private IBrowserFile? doc2File;
+    private string? gstCertName;
+    private string? chequeName;
+    private string? doc1Name;
+    private string? doc2Name;
+    private string? uploadError;
+    private const long MaxFileSize = 10 * 1024 * 1024; // 10 MB
+
+
+    private List<string> selectedAssTys = new();
+
+    private EditContext? editContext;
+
+    private readonly Dictionary<string, string> assetTypeFullForms = new()
+    {
+        ["IT"] = "Information Technology(IT)",
+        ["FR"] = "Furniture(FR)",
+        ["SRC"] = "Services(SRC)",
+        ["LC"] = "Licencse(LC)",
+        ["STA"] = "Stationery & Consumable (STA)",
+        ["HK"] = "House Keeping (HK)",
+        ["RM"] = "Repair & Maintenance (RM)"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        var emp = await DbCntx.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.EmpCode == empCode);
+        if (emp == null)
+            return;
+
+        var secs = await DbCntx.Securities.AsNoTracking()
+            .Where(s => s.EmpId == emp.EmpId && (s.SecId == 40))
+            .ToListAsync();
+
+        if (secs== null || !secs.Any())
+        {
+            NavigationManager.NavigateTo("/Home");
+            return;
+        }
+
+        await LoadVendors();
+    }
+
+    private async Task LoadVendors()
+    {
+        vendorList = await DbCntxAss.AssVendor.OrderBy(v => v.VendorName).ToListAsync();
+    }
+
+    private void PrepareEditContext()
+    {
+        // Ensure EditContext is created for the current vendor instance
+        editContext = new EditContext(vendor);
+    }
+
+    private void EditVendor(assVendor v)
+    {
+        vendor = v; // Use the tracked entity
+        isEditing = true;
+        isViewing = false;
+        showAddVendorTile = true;
+
+        selectedAssTys = string.IsNullOrWhiteSpace(v.AssTys)? new List<string>()
+            : v.AssTys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+        PrepareEditContext();
+
+        // clear upload state so user may re-upload if desired
+        gstCertFile = null;
+        chequeFile = null;
+        gstCertName = vendor.GstCertPath != null ? Path.GetFileName(vendor.GstCertPath) : null;
+        chequeName = vendor.ChequePath != null ? Path.GetFileName(vendor.ChequePath) : null;
+
+    }
+
+    private void ViewVendor(assVendor v)
+    {
+        vendor = v;
+        isViewing = true;
+        isEditing = false;
+        showAddVendorTile = true;
+
+        selectedAssTys = string.IsNullOrWhiteSpace(v.AssTys)? new List<string>()
+            : v.AssTys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+        PrepareEditContext();
+
+        // Don't allow file inputs in view; but keep names for display
+        gstCertFile = null;
+        chequeFile = null;
+        gstCertName = vendor.GstCertPath != null ? Path.GetFileName(vendor.GstCertPath) : null;
+        chequeName = vendor.ChequePath != null ? Path.GetFileName(vendor.ChequePath) : null;
+    }
+
+    private void ShowAddVendorTile()
+    {
+        vendor = new();
+        isEditing = false;
+        isViewing = false;
+        showAddVendorTile = true;
+        selectedAssTys = new List<string>();
+        gstCertFile = null;
+        chequeFile = null;
+        gstCertName = null;
+        chequeName = null;
+        uploadError = null;
+
+
+        PrepareEditContext();
+    }
+
+    private void HideAddVendorTile()
+    {
+        showAddVendorTile = false;
+        vendor = new();
+        isEditing = false;
+        isViewing = false;
+        gstCertFile = null;
+        chequeFile = null;
+        gstCertName = null;
+        chequeName = null;
+        uploadError = null;
+
+    }
+
+    private async Task SubmitForm()
+    {
+        uploadError = null;
+
+        if (editContext == null)
+        {
+            PrepareEditContext();
+            if (editContext == null)
+            {
+                uploadError = "Form not ready.";
+                return;
+            }
+        }
+
+        // Force validation. OnValidSubmit handler will not run unless valid.
+        if (editContext.Validate())
+        {
+            await SaveVendor();
+        }
+        else
+        {
+            // gather validation messages for display or alert
+            var messages = new List<string>();
+            var validationMessages = new ValidationMessageStore(editContext);
+            foreach (var field in editContext.GetValidationMessages())
+            {
+                messages.Add(field);
+            }
+            var msg = messages.Any() ? string.Join("; ", messages.Distinct()) : "Validation failed.";
+            uploadError = msg;
+            await JSRuntime.InvokeVoidAsync("alert", $"Validation errors: {msg}");
+        }
+    }
+
+    private void ToggleAssTy(string key, ChangeEventArgs e)
+    {
+        var isChecked = e.Value is bool b && b;
+        if (isChecked)
+        {
+            if (!selectedAssTys.Contains(key))
+                selectedAssTys.Add(key);
+        }
+        else
+        {
+            selectedAssTys.Remove(key);
+        }
+    }
+
+    private void OnGstCertChanged(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        gstCertFile = e.File;
+        gstCertName = gstCertFile?.Name;
+        if (gstCertFile != null && gstCertFile.Size > MaxFileSize)
+        {
+            uploadError = "GST certificate file too large (max 10 MB).";
+            gstCertFile = null;
+            gstCertName = null;
+        }
+    }
+
+    private void OnChequeChanged(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        chequeFile = e.File;
+        chequeName = chequeFile?.Name;
+        if (chequeFile != null && chequeFile.Size > MaxFileSize)
+        {
+            uploadError = "Cancelled cheque file too large (max 10 MB).";
+            chequeFile = null;
+            chequeName = null;
+        }
+    }
+    private void OnDoc1Changed(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        doc1File = e.File;
+        doc1Name = doc1File?.Name;
+        if (doc1File != null && doc1File.Size > MaxFileSize)
+        {
+            uploadError = "Document 1 file too large (max 10 MB).";
+            doc1File = null;
+            doc1Name = null;
+        }
+    }
+    private void OnDoc2Changed(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        doc2File = e.File; // Change from doc1File to doc2File
+        doc2Name = doc2File?.Name; // Change from doc1Name to doc2Name
+        if (doc2File != null && doc2File.Size > MaxFileSize) // Change from chequeFile to doc2File
+        {
+            uploadError = "Document 2 file too large (max 10 MB)."; // Change error message to reflect document 2
+            doc2File = null; // Change from doc1File to doc2File
+            doc2Name = null; // Change from doc1Name to doc2Name
+        }
+    }
+
+    private void OnInvalidSubmit(EditContext context)
+    {
+        // Provide quick feedback when built-in submit is used
+        uploadError = "Form contains validation errors.";
+        JSRuntime.InvokeVoidAsync("alert", "Form contains validation errors. Please correct and try again.");
+    }
+
+    private async Task SaveVendor()
+    {
+        // Prevent saving while viewing
+        if (isViewing) return;
+
+        uploadError = null;
+
+        // Ensure file presence if not already saved path present
+        if (gstCertFile == null && string.IsNullOrWhiteSpace(vendor.GstCertPath))
+        {
+            uploadError = "GST Certificate is required.";
+            return;
+        }
+        if (chequeFile == null && string.IsNullOrWhiteSpace(vendor.ChequePath))
+        {
+            uploadError = "Cancelled cheque is required.";
+            return;
+        }
+
+        try
+        {
+            var isNew = vendor.VID == 0;
+
+            // Sync selected asset types
+            vendor.AssTys = string.Join(',', selectedAssTys);
+
+            if (isNew)
+            {
+                DbCntxAss.AssVendor.Add(vendor);
+                await DbCntxAss.SaveChangesAsync(); // get VID
+            }
+            else
+            {
+                DbCntxAss.AssVendor.Update(vendor);
+                await DbCntxAss.SaveChangesAsync();
+            }
+
+            // Save uploaded files (if present) into UNC path from appsettings.BaseUNC/VendorDocs
+            var baseUNC = Configuration["BaseUNC"];
+            // if (Env.IsDevelopment())
+            // {
+            //     baseUNC = @"C:/Chanakya3";
+            // }
+            if (string.IsNullOrWhiteSpace(baseUNC))
+            {
+                uploadError = "UNC path not configured in appsettings.";
+                return;
+            }
+            var uploadsFolder = Path.Combine(baseUNC, "VendorDocs");
+            Directory.CreateDirectory(uploadsFolder);
+
+
+            if (gstCertFile != null)
+            {
+                var ext = Path.GetExtension(gstCertFile.Name);
+                var safeName = $"gst_{vendor.VID}_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
+                var filePath = Path.Combine(uploadsFolder, safeName);
+                await using (var fs = File.Create(filePath))
+                await using (var stream = gstCertFile.OpenReadStream(MaxFileSize))
+                {
+                    await stream.CopyToAsync(fs);
+                }
+                vendor.GstCertPath = filePath;
+            }
+
+            if (chequeFile != null)
+            {
+                var ext = Path.GetExtension(chequeFile.Name);
+                var safeName = $"cheque_{vendor.VID}_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
+                var filePath = Path.Combine(uploadsFolder, safeName);
+                await using (var fs = File.Create(filePath))
+                await using (var stream = chequeFile.OpenReadStream(MaxFileSize))
+                {
+                    await stream.CopyToAsync(fs);
+                }
+                vendor.ChequePath = filePath;
+            }
+            if (doc1File != null)
+            {
+                var ext = Path.GetExtension(doc1File.Name); // Change chequeFile to doc1File
+                var safeName = $"doc1_{vendor.VID}_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}"; // Change cheque_ to doc1_
+                var filePath = Path.Combine(uploadsFolder, safeName);
+                await using (var fs = File.Create(filePath))
+                await using (var stream = doc1File.OpenReadStream(MaxFileSize)) // Change chequeFile to doc1File
+                {
+                    await stream.CopyToAsync(fs);
+                }
+                vendor.Doc1 = filePath;
+            }
+            if (doc2File != null)
+            {
+                var ext = Path.GetExtension(doc2File.Name); // Change from doc1File to doc2File
+                var safeName = $"doc2_{vendor.VID}_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}"; // Change from doc1_ to doc2_
+                var filePath = Path.Combine(uploadsFolder, safeName);
+                await using (var fs = File.Create(filePath))
+                await using (var stream = doc2File.OpenReadStream(MaxFileSize)) // Change from doc1File to doc2File
+                {
+                    await stream.CopyToAsync(fs);
+                }
+                vendor.Doc2 = filePath; // Change from vendor.Doc1 to vendor.Doc2
+            }
+
+            // Update vendor record with file paths if we saved any files
+            DbCntxAss.AssVendor.Update(vendor);
+            await DbCntxAss.SaveChangesAsync();
+
+            // Refresh UI
+            vendor = new();
+            await LoadVendors();
+            showAddVendorTile = false;
+        }
+        catch (Exception ex)
+        {
+            uploadError = $"Save failed: {ex.Message}";
+        }
+    }
+
+    private string GetFileApiUrl(string? uncPath)
+    {
+        if (string.IsNullOrWhiteSpace(uncPath))
+            return "#";
+        var encoded = Uri.EscapeDataString(uncPath);
+        return $"{NavigationManager.BaseUri.TrimEnd('/')}/api/files/get?path={encoded}";
+    }
+}

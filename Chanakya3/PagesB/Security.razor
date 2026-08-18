@@ -1,0 +1,608 @@
+﻿@page "/security"
+@layout HomeLayout
+@using Microsoft.Data.SqlClient
+@using Microsoft.EntityFrameworkCore
+@using Chanakya3.Data
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavManager
+
+<h3>Employee Permissions</h3>
+@if (IsAuth == false)
+{
+	<div class="alert alert-danger">You are not authorized to access this page.</div>
+	return;
+}
+
+<div>Select Employee</div>
+<div id="SearchEmp">
+	<input type="text" class="form-control" placeholder="Search employee..."
+		   @bind="SearchText" @bind:event="oninput" />
+
+	@if (searchResults?.Any() == true)
+	{
+		<ul class="dropdown-menu show" style="display:block;position:relative;">
+			@foreach (var emp in searchResults)
+			{
+				<li class="dropdown-item" @onclick="() => SelectEmployee(emp)">
+					<b>@emp.EmpName</b> - @emp.EmpCode (@emp.DesignName)
+				</li>
+			}
+		</ul>
+	}
+</div>
+
+<div>@errorMessage</div>
+
+@if (empId != null)
+{
+	<h4>Edit permissions</h4>
+	<div class="frm">
+		<div class="frm-7">EmpCode: </div> <div class="frm-10 frm-clrd bld">@empCode</div>
+		<div class="frm-7">EmpName: </div> <div class="frm-30 frm-clrd bld">@empName</div>
+		<div class="frm-10">Designation: </div> <div class="frm-30 frm-clrd">@empDesign</div>
+	</div>
+	<div class="frm">
+		<div class="frm-10">
+			<label>Allowed Purchase Heads</label>
+		</div>
+		<div class="frm-50">
+			<div class="border p-2" style="max-height:200px; overflow:auto;">
+				<div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+					@foreach (var at in assetTypeFullForms)
+					{
+						<div class="form-check me-3" style="min-width: 180px;">
+							<input class="form-check-input" type="checkbox"
+									id="@($"ass_{at.Key}")"
+									checked="@selectedAssTys.Contains(at.Key)"
+									@onchange="e => ToggleAssTy(at.Key, (ChangeEventArgs)e)" />
+							<label class="form-check-label" for="@($"ass_{at.Key}")">@at.Value</label>
+						</div>
+					}
+				</div>
+			</div>
+		</div>
+		<div class="frm7">
+			<button class="btn btn-primary" @onclick="SaveEmployeeAssTys">Update Employee Asset Types</button>
+		</div>
+	</div>
+	<button class="btn btn-success mb-2" @onclick="OnAddSecurityClicked">Add New Security</button>
+
+	@if (securitiesList != null && securitiesList.Count > 0)
+	{
+		<table class="table table-bordered">
+			<thead>
+				<tr>
+					<th>SecName (SecGrp)</th>
+					<th>BrIds</th>
+					<th>PrcIds</th>
+					<th>Enterprise</th>
+					<th>UpdBy</th>
+					<th>UpdDt</th>
+					<th>Actions</th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var sec in securitiesList)
+				{
+					<tr>
+						<td>@GetSecName(sec.SecId) @sec.EmpId</td>
+						<td>@GetBrNames(sec.Brids)</td>
+						<td>@GetPrcNames(sec.PrcIds)</td>
+						<td>@(sec.Entprise ? "Yes" : "No")</td>
+						<td>@sec.UpdBy</td>
+						<td>@(sec.UpdDt?.ToString("g"))</td>
+						<td>
+							<button class="btn btn-sm btn-primary" @onclick="() => EditSecurity(sec)">Edit</button>
+							<button class="btn btn-sm btn-danger" @onclick="() => DeleteSecurity(sec)">Delete</button>
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	}
+	else
+	{
+		<div>@loadPrompt</div>
+	}
+
+	@if (showForm)
+	{
+		<EditForm Model="@editSecurity" OnValidSubmit="SaveSecurity">
+			<DataAnnotationsValidator />
+			<ValidationSummary />
+			<div class="mb-2">
+				<label>Security Head</label>
+				@using Microsoft.AspNetCore.Components.Forms
+
+				<InputSelect class="form-select" @bind-value="editSecurity.SecId">
+					<option value="">-- Select --</option>
+
+			@foreach (var sh in securityHeads)
+					{
+						<option value="@sh.SecId">@sh.SecName (@sh.SecGrp)</option>
+					}
+				</InputSelect>
+
+				<InputCheckbox @bind-value="editSecurity.Entprise" @onchange="OnEnterpriseChanged" />
+			</div>
+
+
+
+			<div class="mb-2">
+				<label>Enterprise</label>
+				<InputCheckbox @bind-Value="editSecurity.Entprise" @onchange="OnEnterpriseChanged" />
+			</div>
+			<div class="mb-2">
+				<label>Branches</label>
+				<div class="frm">
+					@foreach (var stateGroup in allBrids.GroupBy(b => b.State).OrderBy(g => g.Key))
+					{
+						<div class="state-group frm-15 bx">
+							<button type="button" class="btn btn-link p-0" @onclick="() => ToggleState(stateGroup.Key)">
+								<span>
+                                    <span>
+                                        @(collapsedStates.Contains(stateGroup.Key) ? "▶" : "▼")
+                                        <b>
+                                            @stateGroup.Key
+                                            @{
+                                                var total = stateGroup.Count();
+                                                var selected = stateGroup.Count(b => selectedBrids.Contains(b.BrId));
+                                            }
+                                            @($" {selected}/{total}")
+                                        </b>
+                                    </span>
+								</span>
+							</button>
+						</div>
+						@if (!collapsedStates.Contains(stateGroup.Key))
+						{
+							@foreach (var br in stateGroup.OrderBy(b => b.BranchName))
+							{
+								<div class="frm-15 bx">
+									<input type="checkbox" value="@br.BrId"
+										   @onchange="e => OnBridChecked(br.BrId, ((ChangeEventArgs)e).Value)"
+										   checked="@selectedBrids.Contains(br.BrId)"
+										   disabled="@editSecurity.Entprise" />
+									@br.BranchName
+								</div>
+							}
+						}
+					}
+				</div>
+			</div>
+			<div class="mb-2">
+				<label>Processes</label>
+				<div class="frm">
+					@foreach (var prc in allPrcids)
+					{
+						<label class="frm-15 bx">
+							<input type="checkbox" value="@prc.PrcId"
+								   @onchange="e => OnPrcidChecked(prc.PrcId, ((ChangeEventArgs)e).Value)"
+								   checked="@selectedPrcids.Contains(prc.PrcId)"
+								   disabled="@editSecurity.Entprise" />
+							@prc.WorkDescription
+						</label>
+					}
+				</div>
+			</div>
+			<button type="submit" class="btn btn-primary">@((editMode) ? "Update" : "Add")</button>
+			<button type="button" class="btn btn-secondary" @onclick="CancelForm">Cancel</button>
+		</EditForm>
+	}
+}
+
+@code {
+	private string? searchText;
+	private bool includeDiscontinued = false;
+	private List<EmpSearchResult> searchResults = new();
+	private EmpSearchResult? selectedEmployee;
+	private System.Timers.Timer? debounceTimer;
+	private string? errorMessage;
+	private int? empId => selectedEmployee?.EmpId;
+	private string empCode => selectedEmployee?.EmpCode ?? string.Empty;
+	private string empName => selectedEmployee?.EmpName ?? string.Empty;
+	private string? empDesign => selectedEmployee?.DesignName ?? string.Empty;
+	private string loadPrompt = "Loading security data... Please wait.";
+
+	private List<securities> securitiesList = new();
+	private List<securityHeads> securityHeads = new();
+	private List<brids> allBrids = new();
+	private List<prcids> allPrcids = new();
+
+	private securities editSecurity = new();
+	private bool showForm = false;
+	private bool editMode = false;
+	private HashSet<int> selectedBrids = new();
+	private HashSet<int> selectedPrcids = new();
+	private string empCodeFromCookie = "";
+	private bool IsAuth = false;
+	private string? loggedEmpCode;
+	private string? AssTys;
+	private List<string> selectedAssTys = new();
+
+	private readonly Dictionary<string, string> assetTypeFullForms = new()
+    {
+        ["IT"] = "Information Technology(IT)",
+        ["FR"] = "Furniture(FR)",
+        ["SRC"] = "Services(SRC)",
+        ["LC"] = "Licencse(LC)",
+        ["STA"] = "Stationery & Consumable (STA)",
+		["HK"] = "House Keeping (HK)",
+		["RM"] = "Repair & Maintenance (RM)"
+    };
+
+	protected override void OnInitialized()
+	{
+		debounceTimer = new System.Timers.Timer(300);
+		debounceTimer.Elapsed += async (s, e) =>
+		{
+			debounceTimer.Stop();
+			await InvokeAsync(FetchEmployeesAsync);
+		};
+	}
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (!firstRender) return;
+
+		loggedEmpCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+		if (string.IsNullOrWhiteSpace(loggedEmpCode))
+		{
+			NavManager.NavigateTo("/");
+			return;
+		}
+		else if (loggedEmpCode == "1000022" || loggedEmpCode == "2578595" || loggedEmpCode == "2622428")
+		{
+			IsAuth = true;
+		}
+		else
+		{
+			NavManager.NavigateTo("/");
+			return;
+		}
+		StateHasChanged();
+	}
+
+	protected override async Task OnParametersSetAsync()
+	{
+		if (empId != null)
+		{
+			await LoadSecurityData();
+		}
+	}
+
+	private async Task FetchEmployeesAsync()
+	{
+		try
+		{
+			if (string.IsNullOrWhiteSpace(searchText))
+			{
+				searchResults = new();
+				StateHasChanged();
+				return;
+			}
+			errorMessage = "";
+			var srcParam = new SqlParameter("@Src", searchText ?? string.Empty);
+			var disconParam = new SqlParameter("@Discon", false);
+
+			// Use Database.SqlQuery instead of DbSet for unmapped types
+			var results = new List<EmpSearchResult>();
+			var conn = DbCntx.Database.GetDbConnection();
+			await conn.OpenAsync();
+			using (var cmd = conn.CreateCommand())
+			{
+				cmd.CommandText = "exec sec_SrchEmp @Src, @Discon";
+				cmd.Parameters.Add(srcParam);
+				cmd.Parameters.Add(disconParam);
+				using (var reader = await cmd.ExecuteReaderAsync())
+				{
+					while (await reader.ReadAsync())
+					{
+						results.Add(new EmpSearchResult
+						{
+							EmpId = reader.GetInt32(reader.GetOrdinal("EmpId")),
+							EmpCode = reader["EmpCode"]?.ToString() ?? "",
+							EmpName = reader["EmpName"]?.ToString() ?? "",
+							DesignName = reader["DesignName"]?.ToString() ?? "",
+							AssTys = reader["AssTys"]?.ToString()
+						});
+					}
+				}
+			}
+			conn.Close();
+			searchResults = results;
+		}
+		catch (Exception ex)
+		{
+			searchResults = new();
+			errorMessage = $"Error fetching employees: {ex.Message} \r\n {ex.InnerException}";
+		}
+		StateHasChanged();
+	}
+	private async Task OnAddSecurityClicked()
+	{
+		await LoadSecurityData();
+		ShowAddForm();
+	}
+
+	private async Task LoadSecurityData()
+	{
+		// Get empCode from localStorage/cookie
+		empCodeFromCookie = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode") ?? "";
+
+		// Load SecurityHeads
+		securityHeads = await DbCntx.SecurityHeads
+			.Where(s => s.Ch3)
+			.OrderBy(s => s.SecGrp).ThenBy(s => s.SecName)
+			.ToListAsync();
+
+		// Load all branches
+		allBrids = await DbCntx.branch
+			.Where(b => !b.discon && b.BranchType != "X")
+			.OrderBy(b => b.State).ThenBy(b => b.BranchName)
+			.Select(b => new brids { BrId = b.BrId, BranchName = b.BranchName, State = b.State })
+			.ToListAsync();
+
+		// Load all processes
+		allPrcids = await DbCntx.clPrc
+			.Where(p => !p.Disable)
+			.Select(p => new prcids { PrcId = p.PrcId, WorkDescription = p.WorkDescription })
+			.OrderBy(p => p.WorkDescription)
+			.ToListAsync();
+
+		collapsedStates = allBrids.Select(b => b.State).Distinct().ToHashSet();
+
+		// Load Securities for selected employee
+		securitiesList = await DbCntx.Securities
+			.Where(s => s.EmpId == empId)
+			.ToListAsync();
+
+
+
+	}
+	private async void SelectEmployee(EmpSearchResult emp)
+	{
+		selectedEmployee = emp;
+		searchText = emp.EmpName;
+		searchResults.Clear();
+
+		selectedAssTys = string.IsNullOrWhiteSpace(selectedEmployee.AssTys) ? new List<string>()
+			: selectedEmployee.AssTys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+		loadPrompt = "Loading security data... Please wait.";
+
+		await LoadSecurityData();
+
+		if (securitiesList.Count == 0)
+		{
+			loadPrompt = "No security entries found for this employee.";
+		}
+		else
+		{
+			loadPrompt = "Security data loaded successfully.";
+		}
+		StateHasChanged();
+	}
+	private string GetSecName(int secId)
+	{
+		var sh = securityHeads.FirstOrDefault(s => s.SecId == secId);
+		return sh != null ? $"{sh.SecName} ({sh.SecGrp})" : "";
+	}
+
+	private string GetBrNames(string? brids)
+	{
+		if (string.IsNullOrWhiteSpace(brids)) return "";
+		var ids = brids.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse);
+		return string.Join(", ", allBrids.Where(b => ids.Contains(b.BrId)).Select(b => b.BranchName));
+	}
+
+	private string GetPrcNames(string? prcids)
+	{
+		if (string.IsNullOrWhiteSpace(prcids)) return "";
+		var ids = prcids.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse);
+		return string.Join(", ", allPrcids.Where(p => ids.Contains(p.PrcId)).Select(p => p.WorkDescription));
+	}
+
+	private void ShowAddForm()
+	{
+		// Ensure EmpId is always set and valid before showing the form
+		if (selectedEmployee?.EmpId == null || selectedEmployee.EmpId == 0)
+		{
+			errorMessage = "Please select a valid employee before adding or editing security.";
+			showForm = false;
+			StateHasChanged();
+			return;
+		}
+		// Always set EmpId from selectedEmployee to ensure it's not null
+		editSecurity = new securities { EmpId = selectedEmployee.EmpId, Entprise = false };
+		selectedBrids.Clear();
+		selectedPrcids.Clear();
+		showForm = true;
+		editMode = false;
+	}
+
+	private void EditSecurity(securities sec)
+	{
+		editSecurity = new securities
+		{
+			EmpId = sec.EmpId,
+			SecId = sec.SecId,
+			Brids = sec.Brids,
+			PrcIds = sec.PrcIds,
+			Entprise = sec.Entprise,
+			UpdBy = sec.UpdBy,
+			UpdDt = sec.UpdDt,
+			UpdHist = sec.UpdHist
+		};
+		selectedBrids = new HashSet<int>((sec.Brids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse));
+		selectedPrcids = new HashSet<int>((sec.PrcIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse));
+		showForm = true;
+		editMode = true;
+	}
+
+	private async Task SaveSecurity()
+	{
+		try
+		{
+			editSecurity.EmpId = empId ?? 0;
+			editSecurity.Brids = editSecurity.Entprise ? null : string.Join(",", selectedBrids);
+			editSecurity.PrcIds = editSecurity.Entprise ? null : string.Join(",", selectedPrcids);
+			editSecurity.UpdBy = empCodeFromCookie;
+			editSecurity.UpdDt = DateTime.Now;
+			editSecurity.UpdHist = (editSecurity.UpdHist ?? "") + $"|{empCodeFromCookie} {DateTime.Now:g}";
+
+			if (editMode)
+			{
+				// Detach any tracked entity with the same key before updating
+				var tracked = DbCntx.ChangeTracker.Entries<securities>()
+					.FirstOrDefault(e => e.Entity.EmpId == editSecurity.EmpId && e.Entity.SecId == editSecurity.SecId);
+				if (tracked != null)
+					tracked.State = EntityState.Detached;
+
+				DbCntx.Securities.Update(editSecurity);
+			}
+			else
+			{
+				DbCntx.Securities.Add(editSecurity);
+			}
+			await DbCntx.SaveChangesAsync();
+			showForm = false;
+			await LoadSecurityData();
+		}
+		catch (Exception ex)
+		{
+			errorMessage = $"Error saving security: {ex.Message} \n\r {ex.InnerException}";
+			StateHasChanged();
+			return;
+		}
+	}
+
+	private void ToggleAssTy(string key, ChangeEventArgs e)
+	{
+		var isChecked = e.Value is bool b && b;
+		if (isChecked)
+		{
+			if (!selectedAssTys.Contains(key))
+				selectedAssTys.Add(key);
+		}
+		else
+		{
+			selectedAssTys.Remove(key);
+		}
+	}
+
+	private async Task DeleteSecurity(securities sec)
+	{
+		DbCntx.Securities.Remove(sec);
+		await DbCntx.SaveChangesAsync();
+		await LoadSecurityData();
+	}
+
+	private void CancelForm()
+	{
+		showForm = false;
+	}
+
+	private void OnEnterpriseChanged(ChangeEventArgs e)
+	{
+		if ((bool)e.Value)
+		{
+			selectedBrids.Clear();
+			selectedPrcids.Clear();
+		}
+	}
+
+	private void OnBridChecked(int brid, object? value)
+	{
+		if ((bool?)value == true)
+			selectedBrids.Add(brid);
+		else
+			selectedBrids.Remove(brid);
+	}
+
+	private void OnPrcidChecked(int prcid, object? value)
+	{
+		if ((bool?)value == true)
+			selectedPrcids.Add(prcid);
+		else
+			selectedPrcids.Remove(prcid);
+	}
+	private HashSet<string> collapsedStates = new();
+
+	private void ToggleState(string state)
+	{
+		if (collapsedStates.Contains(state))
+			collapsedStates.Remove(state);
+		else
+			collapsedStates.Add(state);
+	}
+	private string? SearchText
+	{
+		get => searchText;
+		set
+		{
+			if (searchText != value)
+			{
+				searchText = value;
+				debounceTimer?.Stop();
+				debounceTimer?.Start();
+			}
+		}
+	}
+
+	public class EmpSearchResult
+	{
+		public int EmpId { get; set; }
+		public string EmpCode { get; set; } = string.Empty;
+		public string EmpName { get; set; } = string.Empty;
+		public string DesignName { get; set; } = string.Empty;
+		public string? AssTys { get; set; }
+	}
+
+	public class brids
+	{
+		public int BrId { get; set; }
+		public string BranchName { get; set; }
+		public string State { get; set; }
+	}
+
+	public class prcids
+	{
+		public int PrcId { get; set; }
+		public string WorkDescription { get; set; }
+	}
+
+	private async Task SaveEmployeeAssTys()
+	{
+		if (selectedEmployee == null)
+		{
+			await JSRuntime.InvokeVoidAsync("alert", "Select an employee first.");
+			return;
+		}
+
+		try
+		{
+			var empIdParam = new SqlParameter("@empId", selectedEmployee.EmpId);
+			var assTysParam = new SqlParameter("@AssTys", selectedAssTys != null && selectedAssTys.Any()
+				? string.Join(',', selectedAssTys)
+				: (object)DBNull.Value);
+
+			await DbCntx.Database.ExecuteSqlRawAsync("exec sec_UpdAssTys @empId, @AssTys", empIdParam, assTysParam);
+
+			// update the UI copy
+			selectedEmployee.AssTys = assTysParam.Value as string;
+			await JSRuntime.InvokeVoidAsync("alert", "Employee purchase types updated.");
+		}
+		catch (Exception ex)
+		{
+			await JSRuntime.InvokeVoidAsync("alert", $"Error updating employee: {ex.Message}");
+		}
+	}
+}
+
+
+
+
+
+
+

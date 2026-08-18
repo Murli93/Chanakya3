@@ -1,0 +1,552 @@
+﻿@page "/ClientAttAprove"
+@layout ClientModule.ClientLayout
+@using Microsoft.Data.SqlClient
+@using Microsoft.AspNetCore.Components
+@inject Chanakya3.Data.DbCntx Db
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<h3 class="card-title">Attendance Approve</h3>
+
+@if (!isAuthenticated)
+{
+	<div class="alert alert-warning">Checking authentication...</div>
+}
+else
+{
+	<div class="mb-2">
+		<button class="@GetBtnClass(false)" @onclick="() => LoadSummary(false)" disabled="@isLoading">This Month</button>
+		<button class="@GetBtnClass(true)" @onclick="() => LoadSummary(true)" disabled="@isLoading">Previous</button>
+	</div>
+
+	@if (!string.IsNullOrEmpty(summaryError))
+	{
+		<div class="text-danger mb-2">@summaryError</div>
+	}
+
+	@if (showSummary)
+	{
+		<h5 class="card-title">Attendance Summary</h5>
+		<div class="table-scroll-container">
+			<table class="attendance-table table table-compact" style="font-size: 1.0rem;">
+				<thead>
+					<tr class="sticky-header">
+						<th rowspan="2">Dt</th>
+						<th rowspan="2">TotalEmps</th>
+						<th rowspan="2">PrHQ</th>
+						<th rowspan="2">PrNonHQ</th>
+						<th rowspan="2">Halfday</th>
+						<th rowspan="2">Leave</th>
+						<th rowspan="2">Absent</th>
+						<th rowspan="2">WkOffHldy</th>
+
+						<th colspan="4">Approval</th>
+
+						<th rowspan="2">Your Pending</th>
+
+						<th rowspan="2">Action</th>
+					</tr>
+					<tr class="sticky-header2">
+						<th>NSB</th>
+						<th>RBM</th>
+						<th>ZSM</th>
+						<th>Top</th>
+					</tr>
+				</thead>
+				<tbody>
+					@if (skfSumm is null)
+					{
+						<tr><td colspan="13">Loading...</td></tr>
+					}
+					else if (!skfSumm.Any())
+					{
+						<tr><td colspan="13">No data.</td></tr>
+					}
+					else
+					{
+						@foreach (var r in skfSumm)
+						{
+							<tr>
+								<td class="text-center">@r.Dt.ToString("ddd dd")</td>
+								<td class="text-center">@r.TotalEmps</td>
+								<td class="text-center">@r.PrHQ</td>
+								<td class="text-center">@r.PrNonHQ</td>
+								<td class="text-center">@r.Halfday</td>
+								<td class="text-center" style="@(r.Leave.GetValueOrDefault() > 0 ? "font-weight:bold;color:#0b3d91" : "")">@r.Leave</td>
+								<td class="text-center" style="@(r.Absent.GetValueOrDefault() > 0 ? "font-weight:bold;color:#8b0000" : "")">@r.Absent</td>
+								<td class="text-center">@r.WkOffHldy</td>
+
+								<td class="text-center" style="@(r.NSBBPOAprv.GetValueOrDefault() > 0 ? "font-weight:bold" : "")">@DisplayCount(r.NSBBPOAprv)</td>
+								<td class="text-center" style="@(r.RBMAprv.GetValueOrDefault() > 0 ? "font-weight:bold" : "")">@DisplayCount(r.RBMAprv)</td>
+								<td class="text-center" style="@(r.ZSMAprv.GetValueOrDefault() > 0 ? "font-weight:bold" : "")">@DisplayCount(r.ZSMAprv)</td>
+								<td class="text-center" style="@(r.ClntAprv.GetValueOrDefault() > 0 ? "font-weight:bold" : "")">@DisplayCount(r.ClntAprv)</td>
+
+								<td class="text-center" style="@(r.AprvPending.GetValueOrDefault() > 0 ? "font-weight:bold;color:#7a0000" : "")">@r.AprvPending</td>
+
+								<td class="text-center">
+									<button class="btn" @onclick="() => ViewDateAsync(r.Dt)" disabled="@isLoading">View</button>
+								</td>
+							</tr>
+						}
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+
+	@if (showDetail)
+	{
+		<div class="d-flex justify-content-between align-items-center mb-2">
+			<h5>Attendance of date @selectedDate.ToString("dd/MM/yyyy")</h5>
+			<div>
+				<button class="btn" @onclick="ApproveAllAsync" disabled="@approveAllRunning">Approve All</button>
+				<button class="btn" @onclick="BackToSummary">Back</button>
+			</div>
+		</div>
+
+		@if (!string.IsNullOrEmpty(detailError))
+		{
+			<div class="text-danger mb-2">@detailError</div>
+		}
+
+		<div class="table-scroll-container">
+			<table class="attendance-table table table-compact">
+				<thead>
+					<tr class="sticky-header">
+						<th rowspan="2" hidden>Dt</th>
+						<th rowspan="2">EmpCode</th>
+						<th rowspan="2">EmpName</th>
+						<th rowspan="2">HQLocation</th>
+						<th rowspan="2">Zone</th>
+						<th rowspan="2">State</th>
+						<th rowspan="2">Att</th>
+						<th rowspan="2">
+							@if (detailRows.Any(dr => !string.IsNullOrWhiteSpace(dr.HqNHq)))
+							{
+								<span title="NonHQ">NonHQ <i class="fas fa-car"></i></span>
+							}
+							else
+							{
+								<span>HqNHq</span>
+							}
+						</th>
+						<th rowspan="2" hidden>AEId</th>
+						<th rowspan="2">ExcpAprv</th>
+
+						<th colspan="4">Approvals</th>
+
+						<th rowspan="2">CanAprv</th>
+						<th rowspan="2">Action</th>
+
+						<th rowspan="2" hidden>AttId</th>
+					</tr>
+					<tr class="sticky-header2">
+						<th>NSB</th>
+						<th>RBM</th>
+						<th>ZSM</th>
+						<th>Top</th>
+					</tr>
+				</thead>
+				<tbody>
+					@if (detailRows is null)
+					{
+						<tr><td colspan="14">Loading...</td></tr>
+					}
+					else if (!detailRows.Any())
+					{
+						<tr><td colspan="14">No data.</td></tr>
+					}
+					else
+					{
+						@foreach (var d in detailRows)
+						{
+							var rowStyle = GetRowBackground(d.Att);
+							<tr style="@rowStyle">
+								<td hidden>@d.Dt.ToString("yyyy-MM-dd")</td>
+								<td>@d.EmpCode</td>
+								<td>@d.EmpName</td>
+								<td>@d.HQLocation</td>
+								<td>@d.Zone</td>
+								<td>@d.State</td>
+								<td>@d.Att</td>
+								<td>@d.HqNHq</td>
+								<td hidden>@d.AEId</td>
+								<td class="text-center">@RenderExcpIcon(d.ExcpAprv)</td>
+
+								<td class="text-center">@RenderApprovalTick(d.NSBBPOAprv)</td>
+								<td class="text-center">@RenderApprovalTick(d.RBMAprv)</td>
+								<td class="text-center">@RenderApprovalTick(d.ZSMAprv)</td>
+								<td class="text-center">@RenderApprovalTick(d.ClntAprv)</td>
+
+								<td class="text-center">@((d.CanAprv == 1) ? "Yes" : "")</td>
+
+								<td class="text-center">
+									@if (d.CanAprv == 1)
+									{
+										<button class="btn" @onclick="() => ShowEditModal(d)">Edit</button>
+										<button class="btn" @onclick="() => ApproveRowAsync(d)" disabled="@isApprovingRow">Approve</button>
+									}
+								</td>
+
+								<td hidden>@d.AttId</td>
+							</tr>
+						}
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+
+
+
+	@* Edit Modal *@
+	@if (showModal)
+	{
+		<div class="modal d-block" tabindex="-1">
+			<div class="modal-backdrop fade show"></div>
+			<div class="modal-dialog modal-dialog-centered">
+				<div class="modal-content p-3">
+					<h5>Edit Attendance (@modalRow?.EmpCode)</h5>
+					@if (!string.IsNullOrEmpty(modalError))
+					{
+						<div class="text-danger">@modalError</div>
+					}
+					<div class="mb-2">
+						<label>Option</label>
+						<select class="form-select" @bind="modalOption">
+							<option value="1">Present</option>
+							<option value="2">Absent</option>
+							<option value="3">Half Day</option>
+						</select>
+					</div>
+					<div class="mb-2">
+						<label>Remark</label>
+						<input class="form-control" @bind="modalRemark" />
+					</div>
+					<div class="text-end">
+						<button class="btn" @onclick="CloseModal">Cancel</button>
+						<button class="btn" @onclick="ApproveEditedAsync" disabled="@isSavingModal">Approve</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	}
+}
+@code {
+	private bool isAuthenticated;
+	private bool isLoading;
+	private bool showSummary = true;
+	private bool showDetail;
+	private bool approveAllRunning;
+
+	// finer-grained flags (avoid a single global flag)
+	private bool isApprovingRow;
+	private bool isSavingModal;
+
+	private int clgId;
+	private List<SKFAttSumm>? skfSumm;
+	private List<SKFAttDate> detailRows = new();
+	private DateTime selectedDate;
+
+	private string? summaryError;
+	private string? detailError;
+
+	// Modal
+	private bool showModal;
+	private SKFAttDate? modalRow;
+	private int modalOption = 1;
+	private string modalRemark = "";
+	private string? modalError;
+
+	// store last requested month (first day) so Back/refresh uses same range
+	private DateTime lastRequestedMonth = default;
+
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (firstRender)
+		{
+			await CheckLoginAsync();
+			if (isAuthenticated)
+			{
+				await LoadSummary(false);
+			}
+		}
+	}
+
+	private async Task CheckLoginAsync()
+	{
+		try
+		{
+			var clgidStr = await JS.InvokeAsync<string>("blazorGetCookie", "CLGID");
+			if (string.IsNullOrWhiteSpace(clgidStr) || !int.TryParse(clgidStr, out clgId))
+			{
+				Navigation.NavigateTo("/clientlogin", true);
+				return;
+			}
+			isAuthenticated = true;
+		}
+		catch
+		{
+			Navigation.NavigateTo("/clientlogin", true);
+		}
+	}
+
+	// Called from buttons -> sets lastRequestedMonth and fetches
+	private async Task LoadSummary(bool previous)
+	{
+		// set selected state first so UI updates immediately
+		selectedRange = previous ? 1 : 0;
+
+		var now = DateTime.Now;
+		var month = new DateTime(now.Year, now.Month, 1);
+		if (previous) month = month.AddMonths(-1);
+
+		lastRequestedMonth = month;
+		await FetchSummaryAsync(month);
+	}
+
+	// single place to fetch summary and populate UI; ensures consistent error handling & StateHasChanged calls
+	private async Task FetchSummaryAsync(DateTime month)
+	{
+		isLoading = true;
+		summaryError = null;
+		skfSumm = null;
+		StateHasChanged();
+
+		try
+		{
+			skfSumm = await Db.GetSKFAttSummAsync(month, clgId) ?? new List<SKFAttSumm>();
+		}
+		catch (Exception ex)
+		{
+			// surface error to user and log
+			summaryError = "Failed to load summary: " + ex.Message;
+			Console.Error.WriteLine(ex);
+			skfSumm = new List<SKFAttSumm>();
+		}
+		finally
+		{
+			isLoading = false;
+			StateHasChanged();
+		}
+	}
+
+	private async Task ViewDateAsync(DateTime dt)
+	{
+		isLoading = true;
+		detailError = null;
+		selectedDate = dt;
+		showSummary = false;
+		showDetail = true;
+		detailRows = new List<SKFAttDate>();
+		StateHasChanged();
+
+		try
+		{
+			detailRows = await Db.GetSKFAttDateAsync(dt, clgId) ?? new List<SKFAttDate>();
+		}
+		catch (Exception ex)
+		{
+			detailError = "Failed to load date details: " + ex.Message;
+			Console.Error.WriteLine(ex);
+			detailRows = new List<SKFAttDate>();
+		}
+		finally
+		{
+			isLoading = false;
+			StateHasChanged();
+		}
+	}
+
+	// Back button now refreshes the summary using the last requested month
+	private async Task BackToSummary()
+	{
+		showDetail = false;
+		showSummary = true;
+		detailRows.Clear();
+
+		var month = lastRequestedMonth != default ? lastRequestedMonth : new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+		await FetchSummaryAsync(month);
+	}
+
+	private string DisplayCount(int? v) => v?.ToString() ?? "";
+
+	private MarkupString RenderApprovalTick(int? v)
+	{
+		if (v == 1) return (MarkupString)"<i class='fas fa-check' style='color:green'></i>";
+		return (MarkupString)""; // blank when not approved
+	}
+
+	private MarkupString RenderExcpIcon(int? v)
+	{
+		if (v == null || v == 0) return (MarkupString)"";
+		return v switch
+		{
+			0 => (MarkupString)"<i class='fas fa-clock' style='color:gray' title='Pending'></i>",
+			1 => (MarkupString)"<i class='fas fa-check' style='color:green' title='Approved'></i>",
+			2 => (MarkupString)"<i class='fas fa-times' style='color:red' title='Rejected'></i>",
+			3 => (MarkupString)"<i class='fas fa-adjust' style='color:orange' title='Partial'></i>",
+			_ => (MarkupString)$"<span>{v}</span>"
+		};
+	}
+
+	private string GetRowBackground(string? att)
+	{
+		if (string.IsNullOrEmpty(att)) return "background-color:white";
+		var a = att.Trim().ToUpperInvariant();
+		return a switch
+		{
+			"A" => "background-color:#ffe6e6", // light pink
+			"L" => "background-color:#e6ffff", // light cyan
+			"WO" => "background-color:#f2f2f2", // light gray
+			"HL" => "background-color:#f2f2f2",
+			"HF" => "background-color:#fff3e0", // light orange
+			_ => "background-color:white"
+		};
+	}
+
+	private void ShowEditModal(SKFAttDate row)
+	{
+		// reset flags so UI controls are enabled at open
+		isSavingModal = false;
+		isApprovingRow = false; // optional: ensure no stale approve flag interferes
+		modalRow = row;
+		modalOption = 1;
+		modalRemark = "";
+		modalError = null;
+		showModal = true;
+
+		StateHasChanged();
+	}
+
+	private void CloseModal()
+	{
+		showModal = false;
+		modalRow = null;
+		modalError = null;
+	}
+
+	// Approve single row -> refresh detail list AND refresh summary for lastRequestedMonth
+	private async Task ApproveRowAsync(SKFAttDate row)
+	{
+		if (row == null) return;
+		if (isApprovingRow || isSavingModal || approveAllRunning) return; // guard
+		isApprovingRow = true;
+		detailError = null;
+		StateHasChanged();
+
+		try
+		{
+			string res = await Db.RunSKF_AttAprvEmpAsync(row.AttId, clgId);
+			if (res != "Ok")
+			{
+				detailError = $"Approve failed: {res}";
+			}
+			else
+			{
+				// refresh detail list
+				detailRows = await Db.GetSKFAttDateAsync(selectedDate, clgId) ?? new List<SKFAttDate>();
+
+				// refresh summary once (use last requested month)
+				var month = lastRequestedMonth != default ? lastRequestedMonth : new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+				await FetchSummaryAsync(month);
+			}
+		}
+		catch (Exception ex)
+		{
+			detailError = "Approve failed: " + ex.Message;
+			Console.Error.WriteLine(ex);
+		}
+		finally
+		{
+			isApprovingRow = false;
+			StateHasChanged();
+		}
+	}
+
+	// Edit approve -> calls SKF_AttAprvEmpEx and refreshes detail + summary
+	private async Task ApproveEditedAsync()
+	{
+		if (modalRow == null) return;
+		if (isSavingModal || isApprovingRow || approveAllRunning) return; // guard
+		isSavingModal = true;
+		modalError = null;
+		StateHasChanged();
+
+		try
+		{
+			string res = await Db.RunSKF_AttAprvEmpExAsync(modalRow.AttId, clgId, modalOption, string.IsNullOrWhiteSpace(modalRemark) ? null : modalRemark);
+			if (res != "Ok")
+			{
+				modalError = $"Save failed: {res}";
+				return;
+			}
+
+			// refresh detail rows after successful edit
+			detailRows = await Db.GetSKFAttDateAsync(selectedDate, clgId) ?? new List<SKFAttDate>();
+			// refresh summary
+			var month = lastRequestedMonth != default ? lastRequestedMonth : new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+			await FetchSummaryAsync(month);
+
+			showModal = false;
+		}
+		catch (Exception ex)
+		{
+			modalError = "Save failed: " + ex.Message;
+			Console.Error.WriteLine(ex);
+		}
+		finally
+		{
+			isSavingModal = false;
+			StateHasChanged();
+		}
+	}
+
+	// Replace existing ApproveAllAsync method with this confirmation-enabled version
+	private async Task ApproveAllAsync()
+	{
+		// ask user confirmation via browser confirm dialog
+		var confirmed = await JS.InvokeAsync<bool>("confirm", $"Approve all attendance for {selectedDate:dd/MM/yyyy}? This action cannot be undone.");
+		if (!confirmed)
+			return;
+
+		if (!detailRows.Any()) return;
+		if (approveAllRunning || isApprovingRow || isSavingModal) return; // guard
+		approveAllRunning = true;
+		detailError = null;
+		StateHasChanged();
+
+		try
+		{
+			string res = await Db.RunSKF_AttAprvAllAsync(selectedDate.Date, clgId);
+			if (res != "Ok")
+			{
+				detailError = $"Approve All failed: {res}";
+			}
+			else
+			{
+				// refresh detail and summary
+				detailRows = await Db.GetSKFAttDateAsync(selectedDate, clgId) ?? new List<SKFAttDate>();
+				var month = lastRequestedMonth != default ? lastRequestedMonth : new DateTime(DateTime.Now.Year, DateTime.Now.Month, 1);
+				await FetchSummaryAsync(month);
+			}
+		}
+		catch (Exception ex)
+		{
+			detailError = "Approve All failed: " + ex.Message;
+			Console.Error.WriteLine(ex);
+		}
+		finally
+		{
+			approveAllRunning = false;
+			StateHasChanged();
+		}
+	}
+	private int selectedRange = 0;
+
+	private string GetBtnClass(bool previous)
+	{
+		var key = previous ? 1 : 0;
+		return selectedRange == key ? "btn btn-selected" : "btn";
+	}
+}

@@ -1,0 +1,341 @@
+﻿@page "/approvephoto"
+@layout HomeLayout
+
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject Chanakya3.Data.DbCntx db
+
+
+<style>
+    .doc-image-container {
+        width: 100%;
+        max-width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #fff;
+        overflow: hidden;
+        min-height: 300px;
+    }
+
+    .doc-image {
+        max-width: 100%;
+        max-height: 100%;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        display: block;
+    }
+
+</style>
+<h3>Approve Photo</h3>
+<div>EmpCode: @EmpCode</div>
+<div>EmpName: @EmpName</div>
+@if (!isLoaded)
+{
+    <p>Loading...</p>
+}
+else if (!isAuthorized)
+{
+    <p>Unauthorized. Redirecting...</p>
+}
+else if (selectedRequest == null)
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>EmpCode</th>
+                <th>EmpName</th>
+                <th>Branch</th>
+                <th>Design</th>
+                <th>Date</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var req in requests)
+            {
+                <tr>
+                    <td>@req.EmpCode</td>
+                    <td>@req.EmpName</td>
+                    <td>@req.BranchName</td>
+                    <td>@req.DesignName</td>
+                    <td>@req.Dt.ToString("yyyy-MM-dd")</td>
+                    <td>
+                        <button class="btn btn-primary" @onclick="() => CheckRequest(req)">Check</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <div style="display:flex; gap:16px;">
+        <div style="width:40%;">
+            <img src="@imageUrl"
+                 style="width:100%;max-height:400px;object-fit:contain;display:block;" />
+            <div class="mt-2">
+                <textarea @bind="approveRemark" maxlength="100" class="form-control" placeholder="Approve/Reject Remark"></textarea>
+            </div>
+            <div class="mt-2">
+                <button class="btn btn-success" @onclick="Approve" >Approve</button>
+                <button class="btn btn-danger" @onclick="Reject" >Reject</button>
+                <button class="btn btn-secondary" @onclick="Back" >Back</button>
+                <button type="button" class="btn btn-sm btn-outline-info ms-2" @onclick="Refresh">Refresh UI</button>
+            </div>
+        </div>
+        <div style="width:60%;">
+            <div class="row">
+                @for (int i = 0; i < docImageUrls.Count; i++)
+                {
+                    <div class="col-12 mb-2 doc-image-container">
+                        <img src="@docImageUrls[i]"
+                             class="doc-image"
+                             loading="eager"
+                             @onload="OnImageLoaded" />
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Small helper to trigger a resize/reflow from JS -->
+<script>
+    window.blazorHelpers = window.blazorHelpers || {
+        triggerResize: function () {
+            // dispatch resize after a tiny delay to let the image paint
+            setTimeout(function () {
+                try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ignore */ }
+            }, 20);
+        }
+    };
+
+    window.forceReflowAfterImages = function (containerSelector) {
+        const container = document.querySelector(containerSelector);
+        if (!container) return;
+        const images = container.querySelectorAll('img');
+        let loaded = 0;
+        if (images.length === 0) {
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+            return;
+        }
+        images.forEach(img => {
+            if (img.complete) {
+                loaded++;
+                if (loaded === images.length) {
+                    setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+                }
+            } else {
+                img.addEventListener('load', () => {
+                    loaded++;
+                    if (loaded === images.length) {
+                        setTimeout(() => window.dispatchEvent(new Event('resize')), 10);
+                    }
+                });
+            }
+        });
+    };
+</script>
+
+@code {
+
+    bool isLoaded = false;
+    bool isAuthorized = false;
+    string loggedEmpCode;
+    List<int> allowedBrIds = new();
+    List<RequestView> requests = new();
+    RequestView selectedRequest;
+    string imageUrl;
+    string approveRemark = "";
+    List<Chanakya3.Data.DocImage> docImages = new();
+    private int imgloadCount = 0;
+    private List<string> docImageUrls = new List<string>();
+    private string EmpCode = string.Empty;
+    private string EmpName = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        loggedEmpCode = await JS.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        if (string.IsNullOrWhiteSpace(loggedEmpCode))
+        {
+            Navigation.NavigateTo("/login", true);
+            return;
+        }
+
+        // Check Securities for SecId = 1
+        var sec = await db.Securities.FirstOrDefaultAsync(s => s.EmpId == db.Employees.FirstOrDefault(e => e.EmpCode == loggedEmpCode).EmpId && s.SecId == 1);
+        if (sec == null)
+        {
+            Navigation.NavigateTo("/", true);
+            return;
+        }
+        isAuthorized = true;
+
+        // Parse allowed branch ids
+        if (!string.IsNullOrWhiteSpace(sec.Brids))
+        {
+            allowedBrIds = sec.Brids.Split(',').Select(b => int.TryParse(b, out var id) ? id : 0).Where(id => id > 0).ToList();
+        }
+
+        // Get EmpRequests of type "PH" and ApproveDt is null, BrId in allowedBrids
+        requests = await (from req in db.empRequest
+                          join emp in db.Employees on req.EmpId equals emp.EmpId
+                          join br in db.branch on emp.Brid equals br.BrId
+                          join des in db.design on emp.DesignId equals des.DesignId
+                          where req.RqType == "PH" && req.ApproveDt == null && allowedBrIds.Contains(emp.Brid)
+                          select new RequestView
+                          {
+                              RqId = req.RqId,
+                              EmpId = emp.EmpId,
+                              EmpCode = emp.EmpCode,
+                              EmpName = emp.EmpName,
+                              BranchName = br.BranchName,
+                              DesignName = des.DesignName,
+                              Dt = req.Dt,
+                              UploadPath = req.UploadPath
+                          }).ToListAsync();
+
+        isLoaded = true;
+    }
+
+    async Task CheckRequest(RequestView req)
+    {
+        imageUrl = string.Empty;
+        docImages.Clear();
+
+        selectedRequest = req;
+
+        if (!string.IsNullOrWhiteSpace(req.UploadPath))
+        {
+            //When authorize is in use
+            //imageUrl = $"/api/Files/getunc?path={req.UploadPath}";
+            imageUrl = "/ChanakyaDoc/" + req.UploadPath.Replace(@"\\192.168.23.20\Chanakya3\", "").Replace(@"\", "/");
+        }
+    else
+    {
+        imageUrl = string.Empty;
+    }
+
+    // Get Employee entity for selected EmpId
+    var emp = await db.Employees.FirstOrDefaultAsync(e => e.EmpId == req.EmpId);
+
+		EmpCode = emp?.EmpCode ?? string.Empty;
+		EmpName = emp?.EmpName ?? string.Empty; 
+    // Prepare a new list for URLs
+    docImageUrls = new List<string>();
+
+    if (emp != null && !string.IsNullOrWhiteSpace(emp.DocImgs))
+    {
+        var allImgs = JsonSerializer.Deserialize<List<EmployeeDocImg>>(emp.DocImgs);
+
+        var filteredImgs = allImgs
+                        .Where(img => img.FileType == "Photo" || img.FileType == "PhotoLib" || 
+                                        img.FileType == "POI" || img.FileType == "Adhar Card" || img.FileType == "PhotoLib")
+            .ToList();
+
+        foreach (var img in filteredImgs)
+        {
+            if (!string.IsNullOrWhiteSpace(img.FilePath))
+            {
+                var url = "/ChanakyaDoc/" + img.FilePath.Replace(@"\\192.168.23.20\Chanakya3\", "").Replace(@"\", "/");
+                docImageUrls.Add(url);
+            }
+        }
+    }
+
+    imgloadCount = 0;
+    StateHasChanged();
+    await JS.InvokeVoidAsync("forceReflowAfterImages", ".row");
+}
+
+    async Task Approve()
+    {
+        var empReq = await db.empRequest.FindAsync(selectedRequest.RqId);
+        if (empReq != null)
+        {
+            empReq.ApproveBy = loggedEmpCode;
+            empReq.ApproveDt = DateTime.Now;
+            empReq.Approve = true;
+            empReq.ApproveRemark = "Ok";
+            await db.SaveChangesAsync();
+
+            // Read image bytes from UNC path (EmpRequest.UploadPath)
+            byte[] imgBytes = null;
+            if (!string.IsNullOrWhiteSpace(selectedRequest.UploadPath) && System.IO.File.Exists(selectedRequest.UploadPath))
+            {
+                imgBytes = await System.IO.File.ReadAllBytesAsync(selectedRequest.UploadPath);
+            }
+
+            if (imgBytes != null)
+            {
+                var empIdParam = new Microsoft.Data.SqlClient.SqlParameter("@EmpId", selectedRequest.EmpId);
+                var imgParam = new Microsoft.Data.SqlClient.SqlParameter("@Img", imgBytes);
+                var appEmpCodeParam = new Microsoft.Data.SqlClient.SqlParameter("@AppEmpCode", loggedEmpCode);
+
+                await db.Database.ExecuteSqlRawAsync(
+                    "EXEC Emp_ChangePhoto @EmpId, @Img, @AppEmpCode",
+                    empIdParam, imgParam, appEmpCodeParam
+                );
+            }
+        }
+        selectedRequest = null;
+        approveRemark = "";
+        await OnInitializedAsync();
+    }
+    public class EmployeeDocImg
+    {
+        public string FileType { get; set; }
+        public string FilePath { get; set; }
+    }
+
+    async Task Reject()
+    {
+        if (string.IsNullOrWhiteSpace(approveRemark) || approveRemark.Length < 4)
+        {
+            await JS.InvokeVoidAsync("alert", "Remark must be at least 4 characters.");
+            return;
+        }
+        var empReq = await db.empRequest.FindAsync(selectedRequest.RqId);
+        if (empReq != null)
+        {
+            empReq.ApproveBy = loggedEmpCode;
+            empReq.ApproveDt = DateTime.Now;
+            empReq.Approve = false;
+            empReq.ApproveRemark = approveRemark;
+            await db.SaveChangesAsync();
+        }
+        selectedRequest = null;
+        approveRemark = "";
+        await OnInitializedAsync();
+    }
+
+    void Back()
+    {
+        selectedRequest = null;
+        approveRemark = "";
+    }
+
+    async Task Refresh()
+    {
+        await JS.InvokeVoidAsync("blazorHelpers.triggerResize");
+        StateHasChanged();
+    }
+    async Task OnImageLoaded()
+    {
+        imgloadCount++;
+        await JS.InvokeVoidAsync("blazorHelpers.triggerResize");
+    }
+    class RequestView
+    {
+        public int RqId { get; set; }
+        public int EmpId { get; set; }
+        public string EmpCode { get; set; }
+        public string EmpName { get; set; }
+        public string BranchName { get; set; }
+        public string DesignName { get; set; }
+        public DateTime Dt { get; set; }
+        public string UploadPath { get; set; }
+    }
+}

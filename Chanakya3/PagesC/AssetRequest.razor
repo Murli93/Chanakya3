@@ -1,0 +1,244 @@
+﻿@page "/assetrequests"
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@inject Chanakya3.Data.DbCntxAss DbCntxAss
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@layout HomeLayout
+
+<h3>PO Requests</h3>
+
+<div class="mb-3">
+    <div class="btn-group" role="group" aria-label="Request Tabs">
+        <button class="btn @(activeTab == Tab.Pending ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetTab(Tab.Pending)">
+            Pending Requests 
+        </button>
+        <button class="btn @(activeTab == Tab.Others ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetTab(Tab.Others)">
+            All Other Requests
+        </button>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    @if (activeTab == Tab.Pending)
+    {
+        @if (pendingList == null || !pendingList.Any())
+        {
+            <p>No pending requests.</p>
+        }
+        else
+        {
+            <table class="table table-striped table-bordered">
+                <thead class="table-light">
+                    <tr>
+                        <th>PO #</th>
+                        <th>Date</th>
+                        <th>Vendor</th>
+                        <th>Ship To</th>
+                        <th class="text-end">Grand Total</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in pendingList)
+                    {
+                        <tr>
+                            <td>@p.PONumber</td>
+                            <td>@p.PODate.ToString("dd-MM-yyyy")</td>
+                            <td>@p.Vendor?.VendorName</td>
+                            <td>@p.Shipment?.CompanyName - @p.Shipment?.Location</td>
+                            <td class="text-end">@FormatMoney(p.GrandTotal)</td>
+                            <td>
+                                <button class="btn btn-sm btn-primary me-1" @onclick="() => ViewPo(p.POId)">View</button>
+                                <button class="btn btn-sm btn-success me-1" @onclick="() => ConfirmApprove(p.POId)" disabled="@IsProcessing(p.POId)">Approve</button>
+                                <button class="btn btn-sm btn-danger" @onclick="() => ConfirmReject(p.POId)" disabled="@IsProcessing(p.POId)">Reject</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else
+    {
+        @if (otherList == null || !otherList.Any())
+        {
+            <p>No other requests.</p>
+        }
+        else
+        {
+            <table class="table table-striped table-bordered">
+                <thead class="table-light">
+                    <tr>
+                        <th>PO #</th>
+                        <th>Date</th>
+                        <th>Vendor</th>
+                        <th>Ship To</th>
+                        <th class="text-end">Grand Total</th>
+                        <th>Approved By</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in otherList)
+                    {
+                        <tr>
+                            <td>@p.PONumber</td>
+                            <td>@p.PODate.ToString("dd-MM-yyyy")</td>
+                            <td>@p.Vendor?.VendorName</td>
+                            <td>@p.Shipment?.CompanyName - @p.Shipment?.Location</td>
+                            <td class="text-end">@FormatMoney(p.GrandTotal)</td>
+                            <td>@(string.IsNullOrWhiteSpace(p.ApprovedBy) ? "-" : p.ApprovedBy)</td>
+                            <td>
+                                <button class="btn btn-sm btn-primary me-1" @onclick="() => ViewPo(p.POId)">View</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+}
+
+@code {
+    private enum Tab { Pending, Others }
+    private Tab activeTab = Tab.Pending;
+
+    private List<AssetPoMaster>? allPoList;
+    private List<AssetPoMaster>? pendingList;
+    private List<AssetPoMaster>? otherList;
+    private bool isLoading = true;
+
+    // track processing state per PO to avoid double clicks
+    private HashSet<int> processing = new();
+
+    // current user name (used for ApprovedBy). Attempt to read from localStorage "EmpName".
+    private string? currentUserName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        isLoading = true;
+
+        // try to get current user name from local storage (best-effort)
+        try
+        {
+            currentUserName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+        }
+        catch
+        {
+            currentUserName = null;
+        }
+
+        await RefreshListsAsync();
+
+        isLoading = false;
+    }
+
+    private async Task RefreshListsAsync()
+    {
+        allPoList = await DbCntxAss.AssetPoMaster
+            .Include(p => p.Vendor)
+            .Include(p => p.Shipment)
+            .OrderByDescending(p => p.POId)
+            .ToListAsync();
+
+        // treat requests as "Pending" when ApprovedBy is null/empty
+        pendingList = allPoList.Where(p => string.IsNullOrWhiteSpace(p.ApprovedBy)).ToList();
+        otherList = allPoList.Where(p => !string.IsNullOrWhiteSpace(p.ApprovedBy)).ToList();
+
+        StateHasChanged();
+    }
+
+    private void SetTab(Tab t) => activeTab = t;
+
+    private void ViewPo(int id)
+    {
+        var returnUrl = Uri.EscapeDataString("/assetrequests");
+        NavigationManager.NavigateTo($"/assetpo-entry?poId={id}&mode=view&returnUrl={returnUrl}");
+    }
+
+    private string FormatMoney(decimal value) => value.ToString("N2");
+
+    private bool IsProcessing(int poId) => processing.Contains(poId);
+
+    private async Task ConfirmApprove(int poId)
+    {
+        var ok = false;
+        try
+        {
+            ok = await JSRuntime.InvokeAsync<bool>("confirm", "Approve this PO?");
+        }
+        catch
+        {
+            ok = true; // if JS confirm not available, proceed
+        }
+
+        if (ok)
+            await ApprovePoAsync(poId);
+    }
+
+    private async Task ConfirmReject(int poId)
+    {
+        var ok = false;
+        try
+        {
+            ok = await JSRuntime.InvokeAsync<bool>("confirm", "Reject this PO?");
+        }
+        catch
+        {
+            ok = true;
+        }
+
+        if (ok)
+            await RejectPoAsync(poId);
+    }
+
+    private async Task ApprovePoAsync(int poId)
+    {
+        if (processing.Contains(poId)) return;
+        processing.Add(poId);
+        try
+        {
+            var po = await DbCntxAss.AssetPoMaster.FindAsync(poId);
+            if (po == null) return;
+
+            po.ApprovedBy = string.IsNullOrWhiteSpace(currentUserName) ? "Approved" : currentUserName;
+            DbCntxAss.AssetPoMaster.Update(po);
+            await DbCntxAss.SaveChangesAsync();
+
+            await RefreshListsAsync();
+        }
+        finally
+        {
+            processing.Remove(poId);
+        }
+    }
+
+    private async Task RejectPoAsync(int poId)
+    {
+        if (processing.Contains(poId)) return;
+        processing.Add(poId);
+        try
+        {
+            var po = await DbCntxAss.AssetPoMaster.FindAsync(poId);
+            if (po == null) return;
+
+            // record a rejection marker - using ApprovedBy to avoid schema changes
+            var rejectMarker = string.IsNullOrWhiteSpace(currentUserName) ? "REJECTED" : $"REJECTED by {currentUserName}";
+            po.ApprovedBy = rejectMarker;
+            DbCntxAss.AssetPoMaster.Update(po);
+            await DbCntxAss.SaveChangesAsync();
+
+            await RefreshListsAsync();
+        }
+        finally
+        {
+            processing.Remove(poId);
+        }
+    }
+}

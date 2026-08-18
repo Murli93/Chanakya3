@@ -1,0 +1,34 @@
+﻿@page "/induction"
+@layout HomeLayout
+
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+
+
+<h3>Induction</h3>
+
+<div id="editemp">
+	<EditEmployee EmpId="608" SeId="0" />
+</div>
+
+@code {
+    private bool _checkedAuth = false;
+    private string empCode;
+
+
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (!_checkedAuth)
+		{
+			_checkedAuth = true;
+			 empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+			if (string.IsNullOrWhiteSpace(empCode))
+			{
+				NavigationManager.NavigateTo("/login", forceLoad: true);
+				return;
+			}
+		}
+
+	}
+}

@@ -1,0 +1,144 @@
+﻿@page "/ClientReimbAttchmnt/{EmpCode}/{EmpName}/{Dt}"
+
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+@inject DBCntxClient DnCntxClient
+
+@layout BlankLayout
+
+<h4>@Title</h4>
+<p>@(parsedDt.HasValue? parsedDt.Value.ToString("dd/M/yyyy") : Dt)</p>
+
+@if (loading)
+{
+    <p>Loading...</p>
+}
+else if (error is not null)
+{
+    <div class="text-danger">@error</div>
+}
+else if (reimbs?.Any() != true)
+{
+    <p>No reimbursements found for the specified date.</p>
+}
+else
+{
+    <div class="reimb-list">
+        @foreach (var r in reimbs)
+        {
+            <div class="reimb-item" style="margin-bottom:1.5rem;padding:0.6rem;border:1px solid #ddd;border-radius:6px;">
+                <div>
+                    <strong>Category:</strong> @r.Category
+                    &nbsp;&nbsp; <strong>From:</strong> @r.FromLoc
+                    &nbsp;&nbsp; <strong>To:</strong> @r.ToLoc
+                    &nbsp;&nbsp; <strong>Mode:</strong> @r.TravelMode
+                    &nbsp;&nbsp; <strong>Amount:</strong> @r.Amount?.ToString("N2")
+                </div>
+
+                <div style="margin-top:0.6rem;">
+                    @if (string.IsNullOrWhiteSpace(r.BillPath))
+                    {
+                        <em>No file attached</em>
+                    }
+                    else
+                    {
+                        var path = r.BillPath!;
+                        var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+                        var encoded = Uri.EscapeDataString(path);
+
+                        @if (IsImageExt(ext))
+                        {
+                            <div>
+                                
+                                <img src="api/Files/getfile?path=@encoded" style="max-width:100%;max-height:480px;border:1px solid #ccc;" />
+                            </div>
+                        }
+                        else if (ext == ".pdf")
+                        {
+                            <div>
+                                <iframe src="api/Files/getfile?path=@encoded" style="width:100%;height:600px;border:1px solid #ccc;"></iframe>
+                                <div style="margin-top:6px;">
+                                    <a class="btn btn-sm btn-outline-primary" href="api/Files/getunc?path=@encoded">Download PDF</a>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div>
+                                <p>System.IO.Path.GetFileName(path)</p>
+                                <a class="btn btn-sm btn-primary" href="api/Files/getunc?path=@encoded">Download</a>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string EmpCode { get; set; } = string.Empty;
+
+    [Parameter]
+    public string EmpName { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Dt { get; set; } = string.Empty;
+
+    private List<Reimbursement>? reimbs;
+    private bool loading = true;
+    private string? error;
+    private DateTime? parsedDt;
+    private string Title => string.IsNullOrWhiteSpace(EmpName) ? EmpCode : $"{EmpName} ({EmpCode})";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loading = true;
+        error = null;
+        reimbs = null;
+        parsedDt = null;
+
+        try
+        {
+            if (string.IsNullOrWhiteSpace(EmpCode))
+            {
+                error = "EmpCode not provided.";
+                return;
+            }
+
+            if (!DateTime.TryParse(Dt, out var expDate))
+            {
+                // try common formats (route may pass yyyy-MM-dd)
+                if (!DateTime.TryParseExact(Dt, new[] { "yyyy-MM-dd", "yyyyMMdd", "dd-MM-yyyy", "dd/MM/yyyy" }, 
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out expDate))
+                {
+                    error = "Invalid date parameter.";
+                    return;
+                }
+            }
+            else
+            {
+				parsedDt = expDate;
+            }
+
+            reimbs = await DnCntxClient.Reimbursements
+                .Where(r => r.EmpCode == EmpCode && r.ExpDate == expDate.Date)
+                .OrderBy(r => r.RID)
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static bool IsImageExt(string ext)
+    {
+        return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".gif" || ext == ".bmp" || ext == ".webp";
+    }
+}

@@ -1,0 +1,22 @@
+﻿@page "/Logout"
+
+@layout NoMenu
+
+@inject IJSRuntime JSRuntime
+
+<div style="text-align: center; margin: 20px">
+<h3>Logged Out</h3>
+
+<p>You have been successfully Loggged out</p>
+<p></p>
+	<a href="/" class="btn-link">Home Page</a>
+</div>
+@code {
+	protected override async Task OnInitializedAsync()
+	{
+		await JSRuntime.InvokeVoidAsync("localStorage.removeItem", "EmpCode");
+		await JSRuntime.InvokeVoidAsync("localStorage.removeItem", "EmpName");
+		await JSRuntime.InvokeVoidAsync("localStorage.removeItem", "RememberMe");
+	}
+
+}

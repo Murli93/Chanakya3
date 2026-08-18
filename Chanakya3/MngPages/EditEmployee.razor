@@ -1,0 +1,849 @@
+﻿@using Microsoft.Data.SqlClient
+@using System.Text.Json
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject IJSRuntime JS
+@inject NavigationManager NavManager
+@using System.Net.Http.Headers
+
+<div class="text-danger">@errorMessage</div>
+
+<div class="edit-employee-container" style="font-size: 0.75rem">
+	@if (!imageBlockCollapsed)
+	{
+		<div class="image-block" style="width:100%;max-width:100%;height:400px;position:relative;overflow:scroll">
+			@if (DocumentList?.Count > 0)
+			{
+				<div style="height:350px;overflow:scroll;display:flex;align-items:flex-start;justify-content:center;">
+					@if (mainImgLoading)
+					{
+						<span>Loading File...</span>
+					}
+					else if (!string.IsNullOrEmpty(mainFileUrl))
+					{
+						@if (IsPdf(mainFileUrl))
+						{
+							<iframe src="@mainFileUrl"
+									style="width:100%;height:340px;border:none;"
+									frameborder="0"></iframe>
+						}
+						else
+						{
+							<img src="@mainFileUrl"
+								 style="display:block;
+				                        max-width:none;
+				                        max-height:none;
+				                        width:100%;
+				                        height:auto;
+				                        transform:scale(@(imageWidthPx / 100.0));
+				                        transform-origin:top left;" />
+						}
+					}
+					else
+					{
+						<span>No file selected.</span>
+					}
+				</div>
+				<div class="image-controls" style="position:absolute;bottom:10px;left:10px;">
+					<button @onclick="ZoomIn">Zoom In</button>
+					<button @onclick="ZoomOut">Zoom Out</button>
+					<button @onclick="ToggleImageBlock">Collapse</button>
+				</div>
+				<div class="image-buttons" style="position:absolute;bottom:10px;right:10px;">
+					@foreach (var doc in DocumentList)
+					{
+						<button @onclick="() => SelectImage(doc)">@doc.FileType</button>
+					}
+				</div>
+			}
+			else
+			{
+				<div>No images found.</div>
+			}
+			@* <div style="position:absolute;top:10px;right:10px;">
+				<InputFile OnChange="UploadImage" />
+			</div> *@
+		</div>
+	}
+
+	<div class="entry-block" style="width:100%;height:@(imageBlockCollapsed ? "calc(100vh - 100px)" : "calc(100vh - 500px)");overflow-y:auto;">
+		<EditForm Model="@Employee" OnValidSubmit="SaveAsync">
+			<DataAnnotationsValidator />
+			<ValidationSummary />
+			<div class="frm">
+				<div class="frm-10">
+				@if (photoImgLoading)
+				{
+					<div style="width:100px;height:150px;margin-right:20px;display:flex;align-items:center;justify-content:center;border:1px solid #ccc;">
+						<span>...</span>
+					</div>
+				}
+				else
+				{
+					<img id="PhotoImg" src="@photoImgUrl" style="width:100px;height:150px;object-fit:cover;margin-right:20px;" />
+				}
+				</div>
+
+				<div class="frm-10">
+					<label>EmpId</label>
+					<InputNumber @bind-Value="Employee.EmpId" disabled />
+				</div>
+						<div class="col-md-4">
+							<label>EmpName</label>
+							<InputText @bind-Value="Employee.EmpName" disabled="@(Employee.EmpId > 0 && !isEditing)" />
+						</div>
+						<div class="col-md-4">
+							<label>EmpCode</label>
+							<InputText @bind-Value="Employee.EmpCode" disabled />
+						</div>
+						<div class="col-md-4">
+							<label>Mobile No</label>
+							<InputText @bind-Value="Employee.mobileno" disabled="@(Employee.EmpId > 0 && !isEditing)" maxlength="10" />
+						</div>
+						<div class="col-md-4">
+							<label>Phone1</label>
+							<InputText @bind-Value="Employee.Phone1" maxlength="20" />
+						</div>
+						@* <div class="col-md-4">
+							<label>Branch</label>
+							<InputSelect @bind-Value="Employee.Brid">
+								@foreach (var br in BranchList)
+								{
+									<option value="@br.BrId">@($"{br.BranchName} ({br.State})")</option>
+								}
+							</InputSelect>
+						</div> *@
+						@* <div class="col-md-4">
+							<label>Design</label>
+							<InputSelect @bind-Value="Employee.DesignId">
+								@foreach (var d in DesignList)
+								{
+									<option value="@d.DesignId">@d.DesignName</option>
+								}
+							</InputSelect>
+						</div> *@
+						@* <div class="col-md-4">
+							<label>Work</label>
+							<InputSelect @bind-Value="Employee.PrcId">
+								@foreach (var prc in ClPrcList)
+								{
+									<option value="@prc.PrcId">@prc.WorkDescription</option>
+								}
+							</InputSelect>
+						</div> *@
+						<div class="col-md-4">
+							<label>Posting City</label>
+							<InputText @bind-Value="Employee.PostingCity" />
+						</div>
+						<div class="col-md-4">
+							<label>Login</label>
+							<InputText @bind-Value="Employee.Login" disabled />
+						</div>
+						<div class="col-md-4">
+							<label>Father Name</label>
+							<InputText @bind-Value="Employee.FatherName" disabled="@(Employee.EmpId > 0 && !isEditing)" />
+						</div>
+						<div class="col-md-4">
+							<label>Date of Birth</label>
+							<InputDate @bind-Value="Employee.Dob" min="@minDob" max="@maxDob" />
+						</div>
+						<div class="col-md-4">
+							<label>Personal Email</label>
+							<InputText @bind-Value="Employee.PrEmail" />
+						</div>
+						<div class="col-md-4">
+							<label>Gender</label>
+							<InputSelect @bind-Value="Employee.gender">
+								<option value="1">Male</option>
+								<option value="2">Female</option>
+							</InputSelect>
+						</div>
+						<div class="col-md-4">
+							<label>Marital Status</label>
+							<InputSelect @bind-Value="Employee.maritalSt">
+								<option value="1">Single</option>
+								<option value="2">Married</option>
+							</InputSelect>
+						</div>
+						<div class="col-md-4">
+							<label>Blood Group</label>
+							<InputText @bind-Value="Employee.bloodgrp" />
+						</div>
+						<div class="col-md-4">
+							<label>City</label>
+							<InputText @bind-Value="Employee.City" />
+						</div>
+						<div class="col-md-4">
+							<label>Criminal Activity</label>
+							<InputCheckbox @bind-Value="isCrimActChecked" />
+						</div>
+						<div class="col-md-4">
+							<label>RelCom</label>
+							<InputCheckbox @bind-Value="isRelComChecked" />
+						</div>
+					</div>
+			<hr />
+			<div class="address-block row">
+				<div class="col-md-4">
+					<label>Current Address</label>
+					<InputText @bind-Value="Employee.curraddr" />
+				</div>
+				<div class="col-md-4">
+					<label>Current Pin</label>
+					<InputText @bind-Value="Employee.CurrPin" maxlength="6" @onchange="OnCurrPinChanged" />
+				</div>
+				<div class="col-md-4">
+					<label>Current City</label>
+					<InputText @bind-Value="Employee.currcity" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>Current State</label>
+					<InputText @bind-Value="Employee.CurrState" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>Permanent Address Same</label>
+					<InputCheckbox @bind-Value="perAddSame" @onchange="OnPerAddSameChanged" />
+				</div>
+				<div class="col-md-4">
+					<label>Permanent Address</label>
+					<InputText @bind-Value="Employee.PerAddr" disabled="@perAddSame" />
+				</div>
+				<div class="col-md-4">
+					<label>Permanent Pin</label>
+					<InputText @bind-Value="Employee.Perpin" maxlength="6" @onchange="OnPerPinChanged" disabled="@perAddSame" />
+				</div>
+				<div class="col-md-4">
+					<label>Permanent State</label>
+					<InputText @bind-Value="Employee.PerState" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>Permanent City</label>
+					<InputText @bind-Value="Employee.perCity" disabled />
+				</div>
+			</div>
+			<hr />
+			<div class="admin-block row">
+				<div class="col-md-4">
+					<label>Date of Joining</label>
+					<InputDate @bind-Value="Employee.Doj" disabled="@(Employee.EmpId > 0)" />
+				</div>
+				<div class="col-md-4">
+					<label>Email</label>
+					<InputText @bind-Value="Employee.email" />
+				</div>
+				<div class="col-md-4">
+					<label>SQL Login</label>
+					<InputCheckbox @bind-Value="Employee.Sqllogin" />
+				</div>
+				<div class="col-md-4">
+					<label>Adhar No</label>
+					<InputText @bind-Value="Employee.AdharNo" disabled="@(Employee.EmpId > 0)" />
+				</div>
+				<div class="col-md-4">
+					<label>Poi No</label>
+					<InputText @bind-Value="Employee.PoiNo" />
+				</div>
+				<div class="col-md-4">
+					<label>Poa No</label>
+					<InputText @bind-Value="Employee.PoaNo" />
+				</div>
+				<div class="col-md-4">
+					<label>Allow Mobile App</label>
+					<InputCheckbox @bind-Value="Employee.AllowMobAtt" />
+				</div>
+				<div class="col-md-4">
+					<label>Mobile App</label>
+					<InputCheckbox @bind-Value="Employee.MobApp" disabled />
+				</div>
+				<div class="col-md-4">
+					<button class="btn btn-secondary" @onclick="ToggleAdminBlock">Toggle Admin Block</button>
+				</div>
+
+				@if (!adminBlockCollapsed)
+				{
+					<div class="col-md-12">
+						<label>Entry Date</label>
+						<span class="form-control-plaintext">@Employee.Entrydt?.ToString("dd/MM/yyyy HH:mm")</span>
+						<label>Entry By</label>
+						<span class="form-control-plaintext">@Employee.EntryBy</span>
+						<label>Entry Host</label>
+						<span class="form-control-plaintext">@Employee.EntryHost</span>
+						<label>Auth</label>
+						<span class="form-control-plaintext">@Employee.Auth</span>
+						<label>Auth Date</label>
+						<span class="form-control-plaintext">@Employee.AuthDt?.ToString("dd/MM/yyyy HH:mm")</span>
+						<label>Auth User</label>
+						<span class="form-control-plaintext">@Employee.AuthUser</span>
+						<label>ID Card Issue Date</label>
+						<span class="form-control-plaintext">@Employee.DateIss?.ToString("dd/MM/yyyy")</span>
+						<label>ID Card Valid Date</label>
+						<span class="form-control-plaintext">@Employee.DateValid?.ToString("dd/MM/yyyy")</span>
+						<label>ID Card Issue By</label>
+						<span class="form-control-plaintext">@Employee.Icby</span>
+						<label>Date of Leaving</label>
+						<span class="form-control-plaintext">@Employee.LvDt?.ToString("dd/MM/yyyy")</span>
+						<label>DOL By</label>
+						<span class="form-control-plaintext">@Employee.LvPostBy</span>
+						<label>DOL Reason</label>
+						<span class="form-control-plaintext">@Employee.LvReason</span>
+						<label>DOL Remark</label>
+						<span class="form-control-plaintext">@Employee.LvRmk</span>
+						<label>Mod User</label>
+						<span class="form-control-plaintext">@Employee.ModUser</span>
+						<label>Mod Date</label>
+						<span class="form-control-plaintext">@Employee.ModDt?.ToString("dd/MM/yyyy HH:mm")</span>
+						<label>Mod History</label>
+						<span class="form-control-plaintext">@Employee.Modhistory</span>
+					</div>
+				}
+			</div>
+			<hr />
+
+			<hr />
+
+			<div class="row">
+				<div class="col-md-6">
+					<h5>Academic Details</h5>
+					<table class="table table-bordered table-sm">
+						<thead>
+							<tr>
+								<th>Exam</th>
+								<th>School/College</th>
+								<th>University/Board</th>
+								<th>Passing Year</th>
+								<th>Percentage</th>
+								<th>Actions</th>
+							</tr>
+						</thead>
+						<tbody>
+							@{
+								int idx = 0;
+							}
+							@foreach (var item in AchedemicList ?? Enumerable.Empty<Achedemic>())
+							{
+								<tr>
+									<td>
+										<InputText @bind-Value="item.Exam" />
+									</td>
+									<td>
+										<InputText @bind-Value="item.SchoolCollage" />
+									</td>
+									<td>
+										<InputText @bind-Value="item.UniversityBoard" />
+									</td>
+									<td>
+										<InputNumber @bind-Value="item.PassingYear" />
+									</td>
+									<td>
+										<InputText @bind-Value="item.Percentage" />
+									</td>
+									<td>
+										<button class="btn btn-danger btn-sm" @onclick="() => RemoveAchedemic(idx)">Delete</button>
+									</td>
+								</tr>
+								idx++;
+							}
+						</tbody>
+					</table>
+					<button class="btn btn-success btn-sm" @onclick="AddAchedemic">Add Academic</button>
+				</div>
+				@*
+					<div class="col-md-6">
+					<h5>Experience</h5>
+					<table class="table table-bordered table-sm">
+						<thead>
+							<tr>
+								<th>Company</th>
+								<th>Designation</th>
+								<th>From</th>
+								<th>To</th>
+								<th>Salary</th>
+								<th>Reason</th>
+								<th>Actions</th>
+							</tr>
+						</thead>
+						<tbody>
+							@for (int i = 0; i < (ExperienceList?.Count ?? 0); i++)
+							{
+								<tr>
+									<td><InputText @bind-Value="ExperienceList[i].Company" /></td>
+									<td><InputText @bind-Value="ExperienceList[i].Designation" /></td>
+									<td><InputDate @bind-Value="ExperienceList[i].FromDOJ" /></td>
+									<td><InputDate @bind-Value="ExperienceList[i].DOL" /></td>
+									<td><InputNumber @bind-Value="ExperienceList[i].Salary" /></td>
+									<td><InputText @bind-Value="ExperienceList[i].ReasonForLeaving" /></td>
+									<td>
+										<button class="btn btn-danger btn-sm" @onclick="() => RemoveExperience(i)">Delete</button>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+					<button class="btn btn-success btn-sm" @onclick="AddExperience">Add Experience</button>
+				</div>
+			</div>
+			<div class="row mt-3">
+				<div class="col-md-6">
+					<h5>Family</h5>
+					<table class="table table-bordered table-sm">
+						<thead>
+							<tr>
+								<th>Name</th>
+								<th>Relation</th>
+								<th>Age</th>
+								<th>Occupation</th>
+								<th>Income</th>
+								<th>Actions</th>
+							</tr>
+						</thead>
+						<tbody>
+							@for (int i = 0; i < (FamilyList?.Count ?? 0); i++)
+							{
+								<tr>
+									<td><InputText @bind-Value="FamilyList[i].Name" /></td>
+									<td><InputText @bind-Value="FamilyList[i].Relation" /></td>
+									<td><InputText @bind-Value="FamilyList[i].Age" /></td>
+									<td><InputText @bind-Value="FamilyList[i].Occupation" /></td>
+									<td><InputNumber @bind-Value="FamilyList[i].Income" /></td>
+									<td>
+										<button class="btn btn-danger btn-sm" @onclick="() => RemoveFamily(i)">Delete</button>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+					<button class="btn btn-success btn-sm" @onclick="AddFamily">Add Family</button>
+				</div>
+				<div class="col-md-6">
+					<h5>Reference</h5>
+					<table class="table table-bordered table-sm">
+						<thead>
+							<tr>
+								<th>Name</th>
+								<th>Relation</th>
+								<th>Address</th>
+								<th>Phone No</th>
+								<th>Occupation</th>
+								<th>Actions</th>
+							</tr>
+						</thead>
+						<tbody>
+							@for (int i = 0; i < (ReferenceList?.Count ?? 0); i++)
+							{
+								<tr>
+									<td><InputText @bind-Value="ReferenceList[i].Name" /></td>
+									<td><InputText @bind-Value="ReferenceList[i].Relation" /></td>
+									<td><InputText @bind-Value="ReferenceList[i].Address" /></td>
+									<td><InputText @bind-Value="ReferenceList[i].PhoneNo" /></td>
+									<td><InputText @bind-Value="ReferenceList[i].Occupation" /></td>
+									<td>
+										<button class="btn btn-danger btn-sm" @onclick="() => RemoveReference(i)">Delete</button>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+					<button class="btn btn-success btn-sm" @onclick="AddReference">Add Reference</button>
+				</div>
+			*@
+			</div>
+			<!-- Block Salary -->
+			<div class="salary-block row">
+				<div class="col-md-4">
+					<label>Basic</label>
+					<InputNumber @bind-Value="EmployeeSal.Basic" min="1000" max="500000" />
+				</div>
+				<div class="col-md-4">
+					<label>HRA</label>
+					<InputNumber @bind-Value="EmployeeSal.HRA" min="1000" max="50000" />
+				</div>
+				<div class="col-md-4">
+					<label>Bank</label>
+					<InputText @bind-Value="EmployeeSal.Bank" />
+				</div>
+				<div class="col-md-4">
+					<label>Bank Acc</label>
+					<InputText @bind-Value="EmployeeSal.BankAcc" />
+				</div>
+				<div class="col-md-4">
+					<label>IFSC Code</label>
+					<InputText @bind-Value="EmployeeSal.IfscCode" />
+				</div>
+			</div>
+			<hr />
+			<!-- Block Shift -->@*
+			<div class="shift-block row">
+				<div class="col-md-4">
+					<label>Manager</label>
+					<InputSelect @bind-Value="ShiftEmployee.MngId">
+						@foreach (var m in ManagerList)
+						{
+							<option value="@m.EmpId">@m.EmpName</option>
+						}
+					</InputSelect>
+				</div>
+				<div class="col-md-4">
+					<label>Job</label>
+					<InputSelect @bind-Value="ShiftEmployee.JobId">
+						@foreach (var j in JobList)
+						{
+							<option value="@j.JobId">@j.JobName</option>
+						}
+					</InputSelect>
+				</div>
+				<div class="col-md-4">
+					<label>Empcode</label>
+					<InputText @bind-Value="ShiftEmployee.Empcode" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>MEmpcode</label>
+					<InputText @bind-Value="ShiftEmployee.MEmpcode" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>JBNAME</label>
+					<InputText @bind-Value="ShiftEmployee.JBNAME" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>Shift By</label>
+					<InputText @bind-Value="ShiftEmployee.shftBy" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>Shift Date</label>
+					<InputDate @bind-Value="ShiftEmployee.shftDt" disabled />
+				</div>
+				<div class="col-md-4">
+					<label>Shift</label>
+					<InputSelect @bind-Value="ShiftEmployee.ShiftId">
+						@foreach (var s in ShiftList)
+						{
+							<option value="@s.ShiftId">@s.ShiftName</option>
+						}
+					</InputSelect>
+				</div>
+				<div class="col-md-4">
+					<label>Week Off</label>
+					<InputSelect @bind-Value="ShiftEmployee.WkOff">
+						@for (int i = 1; i <= 7; i++)
+						{
+							<option value="@i">@GetWeekdayName(i)</option>
+						}
+					</InputSelect>
+				</div>
+			</div>*@
+			<hr />
+			<div class="form-actions">
+				@if (!isEditing && Employee.EmpId > 0)
+				{
+					<button class="btn btn-primary" type="button" @onclick="StartEdit">Edit</button>
+				}
+				@if (isEditing || Employee.EmpId == 0)
+				{
+					<button class="btn btn-success" type="submit">Save</button>
+				}
+			</div>
+		</EditForm>
+	</div>
+</div>
+
+@code {
+	[Parameter] public int EmpId { get; set; }
+	[Parameter] public int SeId { get; set; }
+	[Parameter] public int ParentWidth { get; set; }
+
+	public Employee Employee { get; set; } = new();
+	public EmployeeSalary EmployeeSal { get; set; } = new();
+	public ShiftEmployee ShiftEmployee { get; set; } = new();
+
+	private string errorMessage;
+	private string empCode;
+	private DateTime expDt;
+	private bool isEditing = false;
+	private bool imageBlockCollapsed = false;
+	private bool adminBlockCollapsed = false;
+	private bool perAddSame = false;
+	private bool isCrimActChecked = false;
+	private bool isRelComChecked = false;
+
+	private List<Branch> BranchList = new();
+	private List<Design> DesignList = new();
+	private List<ClPrc> ClPrcList = new();
+	private List<Manager> ManagerList = new();
+	private List<JobList> JobList = new();
+	private List<ShiftList> ShiftList = new();
+
+	private List<Document> DocumentList = new();
+	private Document selectedImage;
+	private int imageWidthPx = 100;
+
+	private DateTime minDob = DateTime.Now.AddYears(-80);
+	private DateTime maxDob = DateTime.Now.AddYears(-17);
+
+	private List<Achedemic> AchedemicList = new();
+	private List<Experience> ExperienceList = new();
+	private List<Family> FamilyList = new();
+	private List<Reference> ReferenceList = new();
+	private bool firstRender = true;
+	private string mainFileUrl;
+
+	protected override async Task OnAfterRenderAsync(bool firstRenderParam)
+	{
+		if (firstRender && firstRenderParam)
+		{
+			firstRender = false;
+
+			empCode = await JS.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+
+			await LoadEmployeeDataAsync();
+		}
+	}
+	private async Task LoadEmployeeDataAsync()
+	{
+		try
+		{
+
+			BranchList = await DbCntx.branch.Where(b => !b.discon).ToListAsync();
+			DesignList = await DbCntx.design.ToListAsync();
+			ClPrcList = await DbCntx.clPrc.ToListAsync();
+			ShiftList = await DbCntx.ShiftMM.ToListAsync();
+
+			if (EmpId > 0 || SeId > 0)
+			{
+				var emp = (await DbCntx.Employees
+							.FromSqlRaw("EXEC Emp_EditData @EmpId, @SeId",
+								new SqlParameter("@EmpId", EmpId),
+								new SqlParameter("@SeId", SeId))
+							.ToListAsync())
+							.FirstOrDefault();
+
+				if (emp != null)
+					Employee = emp;
+
+				if (EmpId > 0)
+				{
+					EmployeeSal = await DbCntx.EmployeeSal.FirstOrDefaultAsync(e => e.EmpId == EmpId) ?? new EmployeeSalary();
+					ShiftEmployee = await DbCntx.shiftEmployee.FirstOrDefaultAsync(s => s.Empid == EmpId) ?? new ShiftEmployee();
+				}
+				else
+				{
+					EmployeeSal = new EmployeeSalary();
+					ShiftEmployee = new ShiftEmployee();
+				}
+			}
+			else
+			{
+				Employee = new Employee();
+				EmployeeSal = new EmployeeSalary();
+				ShiftEmployee = new ShiftEmployee();
+			}
+
+			ManagerList = await DbCntx.managers
+				.Where(m => m.BrId == Employee.Brid || m.PrcId == (Employee.PrcId ?? 0))
+				.ToListAsync();
+
+			var branch = BranchList.FirstOrDefault(b => b.BrId == Employee.Brid);
+			JobList = branch != null
+				? await DbCntx.jobList.Where(j => j.State == branch.State).ToListAsync()
+				: new List<JobList>();
+
+			if (!string.IsNullOrEmpty(Employee.DocImgs))
+			{
+				try
+				{
+					DocumentList = JsonSerializer.Deserialize<List<Document>>(Employee.DocImgs) ?? new List<Document>();
+					selectedImage = DocumentList.FirstOrDefault();
+				}
+				catch
+				{
+					DocumentList = new List<Document>();
+				}
+			}
+
+			isCrimActChecked = !string.IsNullOrEmpty(Employee.CrimAct);
+			isRelComChecked = !string.IsNullOrEmpty(Employee.RelCom);
+
+			if (!string.IsNullOrWhiteSpace(Employee.ACD))
+				AchedemicList = JsonSerializer.Deserialize<List<Achedemic>>(Employee.ACD) ?? new List<Achedemic>();
+			if (!string.IsNullOrWhiteSpace(Employee.EXPR))
+				ExperienceList = JsonSerializer.Deserialize<List<Experience>>(Employee.EXPR) ?? new List<Experience>();
+			if (!string.IsNullOrWhiteSpace(Employee.FAM))
+				FamilyList = JsonSerializer.Deserialize<List<Family>>(Employee.FAM) ?? new List<Family>();
+			if (!string.IsNullOrWhiteSpace(Employee.REFR))
+				ReferenceList = JsonSerializer.Deserialize<List<Reference>>(Employee.REFR) ?? new List<Reference>();
+
+			photoImgUrl = await GetFileUrlAsync(Employee.PhotoPath);
+			await UpdateMainFileUrlAsync();
+		}
+		catch (Exception ex)
+		{
+			errorMessage = ex.Message;
+		}
+	}
+
+	// Academic
+	void AddAchedemic() => AchedemicList.Add(new Achedemic());
+	void RemoveAchedemic(int idx) => AchedemicList.RemoveAt(idx);
+
+	// Experience
+	void AddExperience() => ExperienceList.Add(new Experience());
+	void RemoveExperience(int idx) => ExperienceList.RemoveAt(idx);
+
+	// Family
+	void AddFamily() => FamilyList.Add(new Family());
+	void RemoveFamily(int idx) => FamilyList.RemoveAt(idx);
+
+	// Reference
+	void AddReference() => ReferenceList.Add(new Reference());
+	void RemoveReference(int idx) => ReferenceList.RemoveAt(idx);
+
+
+	void StartEdit() => isEditing = true;
+
+	async Task SaveAsync()
+	{
+		try
+		{
+			if (Employee.EmpId == 0)
+			{
+				Employee.Entrydt = DateTime.Now;
+				Employee.EntryBy = empCode;
+				DbCntx.Employees.Add(Employee);
+				DbCntx.EmployeeSal.Add(EmployeeSal);
+				DbCntx.shiftEmployee.Add(ShiftEmployee);
+			}
+			else
+			{
+				Employee.ModUser = empCode;
+				Employee.ModDt = DateTime.Now;
+				Employee.Modhistory = $"{Employee.Modhistory}\n{DateTime.Now}: {empCode}";
+				DbCntx.Employees.Update(Employee);
+				DbCntx.EmployeeSal.Update(EmployeeSal);
+				DbCntx.shiftEmployee.Update(ShiftEmployee);
+			}
+			Employee.ACD = JsonSerializer.Serialize(AchedemicList);
+			Employee.EXPR = JsonSerializer.Serialize(ExperienceList);
+			Employee.FAM = JsonSerializer.Serialize(FamilyList);
+			Employee.REFR = JsonSerializer.Serialize(ReferenceList);
+
+			await DbCntx.SaveChangesAsync();
+			isEditing = false;
+		}
+		catch (Exception ex)
+		{
+			errorMessage = ex.Message;
+		}
+	}
+
+	void ZoomIn()
+	{
+		imageWidthPx = Math.Min(imageWidthPx + 20,300);
+	}
+
+	void ZoomOut()
+	{
+		imageWidthPx = Math.Max(imageWidthPx - 20, 20);
+	}
+
+	void ToggleImageBlock() => imageBlockCollapsed = !imageBlockCollapsed;
+	void ToggleAdminBlock() => adminBlockCollapsed = !adminBlockCollapsed;
+
+	private string mainImgUrl;
+	private string photoImgUrl;
+	private bool mainImgLoading;
+	private bool photoImgLoading;
+
+	private bool IsPdf(string url)
+	{
+		return url?.ToLowerInvariant().EndsWith(".pdf") == true;
+	}
+
+	// Update to fetch file from API
+	private async Task UpdateMainFileUrlAsync()
+	{
+		mainFileUrl = await GetFileUrlAsync(selectedImage?.FilePath);
+		StateHasChanged();
+		ZoomIn();
+		StateHasChanged();
+		ZoomOut();
+		StateHasChanged();
+	}
+
+	// Get direct file URL from API
+	private async Task<string> GetFileUrlAsync(string filePath)
+	{
+		if (string.IsNullOrWhiteSpace(filePath))
+			return "";
+
+		var baseUri = NavManager.BaseUri.TrimEnd('/');
+		var apiUrl = $"{baseUri}/api/Files/get?path={Uri.EscapeDataString(filePath)}";
+
+		// For direct streaming, just return the API URL
+		return apiUrl;
+	}
+
+	// Update SelectImage to use new logic
+	async Task SelectImage(Document doc)
+	{
+		selectedImage = doc;
+		await UpdateMainFileUrlAsync();
+	}
+	async Task UploadImage(InputFileChangeEventArgs e)
+	{
+		// Implement file upload logic here
+		// After upload, add to DocumentList and update Employee.DocImgs
+	}
+
+	async Task OnCurrPinChanged(ChangeEventArgs e)
+	{
+		var pin = e.Value?.ToString();
+		if (!string.IsNullOrEmpty(pin) && pin.Length == 6)
+		{
+			var pincode = await DbCntx.Pincode.FirstOrDefaultAsync(p => p.Pincode == pin);
+			if (pincode != null)
+			{
+				Employee.currcity = pincode.City;
+				Employee.CurrState = pincode.State;
+			}
+		}
+	}
+
+	async Task OnPerPinChanged(ChangeEventArgs e)
+	{
+		var pin = e.Value?.ToString();
+		if (!string.IsNullOrEmpty(pin) && pin.Length == 6)
+		{
+			var pincode = await DbCntx.Pincode.FirstOrDefaultAsync(p => p.Pincode == pin);
+			if (pincode != null)
+			{
+				Employee.perCity = pincode.City;
+				Employee.PerState = pincode.State;
+			}
+		}
+	}
+
+	void OnPerAddSameChanged(ChangeEventArgs e)
+	{
+		perAddSame = (bool)e.Value;
+		if (perAddSame)
+		{
+			Employee.PerAddr = Employee.curraddr;
+			Employee.Perpin = Employee.CurrPin;
+			Employee.PerState = Employee.CurrState;
+			Employee.perCity = Employee.currcity;
+		}
+	}
+
+	string GetWeekdayName(int day)
+	{
+		return day switch
+		{
+			1 => "Sunday",
+			2 => "Monday",
+			3 => "Tuesday",
+			4 => "Wednesday",
+			5 => "Thursday",
+			6 => "Friday",
+			7 => "Saturday",
+			_ => ""
+		};
+	}
+
+}

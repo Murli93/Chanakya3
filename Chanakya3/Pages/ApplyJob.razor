@@ -1,0 +1,298 @@
+﻿@page "/applyjob"
+@page "/applyjob/{JPID:int}/{JobTitle}"
+
+@inject Chanakya3.Data.DbCntx DbCntx;
+@inject Chanakya3.Data.DbCntxB DbCntxB;
+@inject IConfiguration Configuration
+
+@using Microsoft.AspNetCore.Components.Forms
+@using Chanakya3.Data
+@using Microsoft.EntityFrameworkCore
+
+@* Changed by Rajeev *@
+
+<div class="applyjob-card">
+	<h3 class="applyjob-heading">Apply Job</h3>
+	<EditForm Model="@jobApplication" OnValidSubmit="HandleValidSubmit">
+		<DataAnnotationsValidator />
+		<ValidationSummary />
+		<div class="frm">
+			<div class="frm-lbl">
+				<label>Job Posting:</label>
+			</div>
+
+			<div id="ddlJPID" class="frm-inpt">
+				<InputSelect class="wd90" @bind-Value="jobApplication.JPID">
+					<option value="">Select Job</option>
+					@foreach (var job in activeJobPostings)
+					{
+						<option value="@job.JPID">@($"{job.JobTitle} ({job.JPID})")</option>
+					}
+				</InputSelect>
+			</div>
+
+
+
+			<div class="frm-lbl">
+				<label>Name:</label>
+			</div>
+
+			<div class="frm-inpt">
+				<InputText class="wd90" @bind-Value="jobApplication.Name" />
+			</div>
+			<div class="frm-lbl">
+				<label>Mobile No:</label>
+
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" @bind-Value="jobApplication.MobileNo" />
+			</div>
+			<div class="frm-lbl">
+				<label>Email:</label>
+
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" @bind-Value="jobApplication.EMail" />
+			</div>
+			<div class="frm-lbl">
+				<label>Education:</label>
+
+			</div>
+			<div class="frm-inpt">
+				<InputSelect class="wd90" @bind-Value="jobApplication.Education">
+					<option value="">Select Education</option>
+					<option value="High School">High School</option>
+					<option value="Bachelor's">Bachelor's</option>
+					<option value="Master's">Master's</option>
+					<option value="PhD">PhD</option>
+				</InputSelect>
+			</div>
+			<div class="frm-lbl">
+				<label>Current CTC:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" @bind-Value="jobApplication.CurrentCTC" />
+			</div>
+			<div class="frm-lbl">
+				<label>Expected CTC:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputText class="wd90" @bind-Value="jobApplication.ExpectedCTC" />
+			</div>
+
+			<div class="frm-lbl">
+				<label>Experience:</label>
+
+			</div>
+			<div class="frm-inpt">
+				<InputSelect class="wd90" @bind-Value="jobApplication.Experience">
+					<option value="">Select Experience</option>
+					<option value="Fresher">Fresher</option>
+					<option value="1 year">1 year</option>
+					<option value="2 year">2 year</option>
+					<option value="3 year">3 year</option>
+					<option value="5 year">5 year</option>
+					<option value="7 year">7 year</option>
+					<option value="10 year">10 year</option>
+					<option value="10 year++">More Than 10 years</option>
+				</InputSelect>
+			</div>
+
+			<div class="frm-lbl">
+				<label>ReferenceType:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputSelect class="wd90" @bind-Value="jobApplication.RefType" @onchange="OnRefTypeChanged">
+					<option value="">Select Ref.</option>
+					<option value="Walkin">Walkin</option>
+					<option value="Consultant">Consultant</option>
+					<option value="Existing Employee">Existing Employee</option>
+					<option value="Advertisement">Advertisement</option>
+				</InputSelect>
+			</div>
+			<div class="frm-lbl">
+				<label>ReferenceName:</label>
+			</div>
+
+			<div class="frm-inpt">
+				<InputText class="wd90"
+						   @bind-Value="jobApplication.RefName"
+						   readonly="@(jobApplication.RefType == "Walkin")"
+						   placeholder="@(jobApplication.RefType == "Walkin" ? "Self" : "Enter reference name")" />
+			</div>
+		</div>
+
+		<div class="frm">
+			<div class="wd90">
+				<label>Proficiencies:</label>
+			</div>
+			@foreach (var proficiency in proficiencies)
+			{
+				<div class="frm-chk  divbox">
+					<InputCheckbox class="wd10" @bind-Value="proficiency.IsSelected" />
+					<label class="wd80">@proficiency.Name</label>
+				</div>
+			}
+
+		</div>
+		<div class="frm">
+			<div class="frm-lbl">
+				<label>Profile Description:</label>
+			</div>
+			<div class="frm-inpt">
+				<InputTextArea class="wd90" @bind-Value="jobApplication.ProfileDescription" />
+			</div>
+
+			<div class="frm-lbl">
+				<label>Resume:</label>
+			</div>
+			<div>
+				<InputFile OnChange="HandleFileSelected" MaxAllowedSize="5242880" />
+			</div>
+			<div class="submit-btn-row">
+				<button type="submit">Submit</button>
+			</div>
+			<div class="submit-btn-row">
+				<label>@errormsg</label>
+			</div>
+		</div>
+	</EditForm>
+</div>
+
+@code {
+	[Parameter]
+	public int JPID { get; set; } = 0;
+	[Parameter]
+	public string JobTitle { get; set; } = string.Empty;
+
+	// These properties are for display only, with no-op setters for @bind-Value
+	private string DisplayJPID
+	{
+		get => JPID.ToString();
+		set { }
+	}
+	private string DisplayJobTitle
+	{
+		get => JobTitle;
+		set { }
+	}
+	private void OnRefTypeChanged(ChangeEventArgs e)
+	{
+		jobApplication.RefType = e.Value?.ToString();
+		if (jobApplication.RefType == "Walkin")
+		{
+			jobApplication.RefName = "Self";
+		}
+		else
+		{
+			jobApplication.RefName = string.Empty;
+		}
+	}
+
+	private JobApplication jobApplication = new JobApplication();
+	private List<Proficiency> proficiencies = new List<Proficiency>();
+	private string errormsg = string.Empty;
+	private List<JobPosting> activeJobPostings = new();
+
+	protected override async Task OnInitializedAsync()
+	{
+		proficiencies = await DbCntx.Proficiency.ToListAsync();
+		activeJobPostings = await DbCntxB.jobPosting
+			.Where(j => j.ActiveTill >= DateTime.Today)
+			.ToListAsync();
+
+
+		// Insert "None" option at the top
+		activeJobPostings.Insert(0, new JobPosting { JPID = 0, JobTitle = "None" });
+
+		if (JPID != 0 && activeJobPostings.Any(j => j.JPID == JPID))
+		{
+			jobApplication.JPID = JPID;
+		}
+	}
+
+	private async Task HandleValidSubmit()
+	{
+		try
+		{
+			if (string.IsNullOrWhiteSpace(jobApplication.Name) ||
+				string.IsNullOrWhiteSpace(jobApplication.MobileNo) ||
+				string.IsNullOrWhiteSpace(jobApplication.EMail) ||
+				string.IsNullOrWhiteSpace(jobApplication.Education))
+			{
+				errormsg = "Please fill all required fields including Designation.";
+				return;
+			}
+			jobApplication.JPID = JPID; // asigning JPID to JobId but getting error as JobId is a key
+
+			if (jobApplication.RefType == "Walkin")
+			{
+				jobApplication.RefName = "Self";
+			}
+
+			jobApplication.Proficiencies = proficiencies.Where(p => p.IsSelected).Select(p => p.Name).ToList();
+			if (jobApplication.Proficiencies == null || jobApplication.Proficiencies.Count == 0)
+			{
+				errormsg = "Please select at least one proficiency.";
+				return;
+			}
+			jobApplication.ApplicationDate = DateTime.Now;
+			jobApplication.Status = "Fresh";
+
+			DbCntx.JobApp.Add(jobApplication);
+			await DbCntx.SaveChangesAsync();
+
+			errormsg = "Job application saved successfully!";
+			StateHasChanged();
+		}
+		catch (Exception ex)
+		{
+			var inner = ex.InnerException?.Message ?? "";
+			errormsg = $"Error saving: {ex.Message} {inner}";
+		}
+	}
+	private async Task HandleFileSelected(InputFileChangeEventArgs e)
+	{
+		try
+		{
+			// Validate file type
+			var file = e.File;
+			var allowedExtensions = new[] { ".docx", ".pdf" };
+
+			if (!allowedExtensions.Contains(Path.GetExtension(file.Name).ToLower()))
+			{
+				throw new Exception("Invalid file type. Only DOCX, PDF are allowed.");
+			}
+
+
+			string baseUNC = Configuration["BaseUNC"];
+			#if DEBUG
+				baseUNC = Configuration["BaseUNCdebug"];
+			#endif
+			string UNC = Path.Combine(baseUNC, "ApplyJob");
+
+			if (!Directory.Exists(UNC))
+			{
+				Directory.CreateDirectory(UNC); // Create directory if it doesn't exist
+			}
+
+			// Create a unique filename to avoid conflicts
+			string fileName = Guid.NewGuid() + Path.GetExtension(file.Name);
+			string filePath = Path.Combine(UNC, fileName);
+
+			// Save the file to the wwwroot folder
+			using (var stream = new FileStream(filePath, FileMode.Create))
+			{
+				await file.OpenReadStream().CopyToAsync(stream); // Perform a blocking copy
+			}
+
+			jobApplication.ResumeFilePath = filePath;
+			errormsg = "File Successfully Uploaded";
+
+		}
+		catch (Exception ex)
+		{
+			errormsg = $"Error uploading file: {ex.Message}";
+		}
+	}
+}

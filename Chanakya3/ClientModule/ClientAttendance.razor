@@ -1,0 +1,331 @@
+﻿@page "/clientattendance"
+@layout ClientModule.ClientLayout
+@inject NavigationManager Navigation
+@* @inject Chanakya3.Data.DbCntx Db *@
+@inject Chanakya3.Data.DbCntx DbCntx
+@* @inject IJSRuntime JS *@
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<style>
+/*     
+    html, body {
+        height: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important; 
+    } */
+
+    /* Main wrapper jo poori screen cover kare */
+    .main-viewport {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        width: 100%;
+        overflow: hidden;
+    }
+
+    /* Dashboard card section (fixed height) */
+    .top-section {
+        flex-shrink: 0;
+        padding: 10px;
+    }
+
+    /* Table Container (Scrollable area) */
+    .table-container {
+        flex: 1; /* Bacha hua saara space legi */
+        overflow-y: auto; /* Sirf yahan scrollbar aayega */
+        margin: 0 10px 10px 10px;
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+        background: white;
+        position: relative;
+    }
+
+    /* Main Table Header Sticky */
+    .custom-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        background-color: #f8f9fa !important;
+        box-shadow: 0 2px 2px -1px rgba(0,0,0,0.1);
+        border-bottom: 2px solid #dee2e6;
+    }
+
+    /* Child Grid (Nested Table) Styles */
+    .nested-wrapper {
+        max-height: 350px; /* Child table ki height limit */
+        overflow-y: auto; /* Child ka apna scroll */
+        border: 1px solid #ced4da;
+        background: #fff;
+    }
+
+    .nested-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background-color: #343a40 !important;
+        color: white;
+    }
+</style>
+
+    <div class="main-viewport" style="margin-top:0px">
+        <div class="top-section">
+            <div class="card shadow-sm fnt-75">
+                <div class="card-header bg-white py-2">
+                    <h6 class="card-title mb-0 fw-bold text-primary">Attendance Dashboard</h6>
+                </div>
+                <div class="card-body py-2">
+                    <div class="row g-3 align-items-end mb-2">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">Select Month</label>
+                            <InputSelect @bind-Value="selectedMonth" class="form-select form-select-sm shadow-sm">
+                                <option value="">Select Month</option>
+                                @foreach (var month in Months)
+                                {
+                                    <option value="@month.Mnth">@month.Mnth</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <div class="col-md-auto">
+                            <button @onclick="SearchTeamAttendance" class="btn btn-primary btn-sm px-4 shadow-sm">
+                                Search
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-container shadow-sm">
+            <table class="table custom-table mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 40px;"></th>
+                        <th>Empcode</th>
+                        <th>Employee Name</th>
+                        <th>
+                            RBM 
+                            <select class="header-filter d-block mt-1 w-100" @bind="rbmFilter">
+                                <option value="">All</option>
+                                @foreach (var rbm in RbmList) { <option value="@rbm">@rbm</option> }
+                            </select>
+                        </th>
+                        <th>
+                            ZSM
+                            <select class="header-filter d-block mt-1 w-100" @bind="zsmFilter">
+                                <option value="">All</option>
+                                @foreach (var zsm in ZsmList) { <option value="@zsm">@zsm</option> }
+                            </select>
+                        </th>
+                        <th class="text-center">Total-P</th>
+                        <th class="text-center">HQ-P</th>
+                        <th class="text-center">NHQ-P</th>
+                        <th class="text-center">AB</th>
+                        <th class="text-center">HQ-HD</th>
+                        <th class="text-center">NHQ-HD</th>
+                        <th class="text-center">WO</th>
+                        <th class="text-center">Leave</th>
+                        <th class="text-center">HO</th>
+                    <th class="text-center">CO</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (FilteredAttendance != null && FilteredAttendance.Any())
+                    {
+                        @foreach (var record in FilteredAttendance)
+                        {
+                            <tr class="@(record.IsExpanded ? "table-active" : "")">
+                                <td>
+                                    <button class="btn btn-link btn-sm p-0" @onclick="() => ToggleRow(record)">
+                                        @if (record.IsExpanded) {
+                                            <span class="text-danger" style="font-size: 1.2rem; font-weight: bold;">−</span>
+                                        } else {
+                                            <span class="text-success" style="font-size: 1.2rem; font-weight: bold;">+</span>
+                                        }
+                                    </button>
+                                </td>
+                                <td class="fw-bold text-secondary">@record.Empcode</td>
+                                <td>@record.EmpName</td>
+                                <td><span class="badge bg-light text-dark border">@record.RBM</span></td>
+                                <td><span class="badge bg-light text-dark border">@record.ZSM</span></td>
+                                <td class="text-center">@record.Present</td>
+                                <td class="text-center">@record.HQPresent</td>
+                                <td class="text-center">@record.NoNHQPresent</td>
+                                <td class="text-center text-danger">@record.Absent</td>
+                                <td class="text-center text-danger">@record.HQHalfDay</td>
+                                <td class="text-center text-danger">@record.NoNHQHalfDay</td>
+                                <td class="text-center">@record.WeekOff</td>
+                                <td class="text-center text-info">@record.Leave</td>
+                                <td class="text-center">@record.HoliDay</td>
+                            <td class="text-center">@record.CO</td>
+                            </tr>
+                            @if (record.IsExpanded)
+                            { 
+                                <tr>
+                                    <td colspan="11" class="bg-light p-3">
+                                        <div class="nested-wrapper shadow-sm bg-white">
+                                            <table class="table table-sm nested-table mb-0">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Date</th>
+                                                        <th>Status</th>
+                                                        <th>In Time</th>
+                                                        <th>Out Time</th>
+                                                        <th>Hours</th>
+                                                        <th>Type</th>
+                                                        <th>Work Status</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var detail in record.DailyDetails)
+                                                    {
+                                                        <tr>
+                                                            <td>@detail.Dt</td>
+                                                            <td><span class="badge @GetStatusBadgeClass(detail.Status)">@detail.Status</span></td>
+                                                            <td>@detail.InTime</td>
+                                                            <td>@detail.OutTime</td>
+                                                            <td>@detail.AttHrs</td>
+                                                            <td><small>@detail.AttTy</small></td>
+                                                            <td>@detail.WrkStatus</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+
+
+@code {
+
+    private List<string> RbmList => TeamAttendanceRecords?
+    .Select(x => x.RBM).Where(x => !string.IsNullOrEmpty(x))
+    .Distinct().OrderBy(x => x).ToList() ?? new();
+
+    private List<string> ZsmList => TeamAttendanceRecords?
+    .Select(x => x.ZSM).Where(x => !string.IsNullOrEmpty(x))
+    .Distinct().OrderBy(x => x).ToList() ?? new();
+    private IEnumerable<TeamAttendanceRecord> FilteredAttendance =>
+    TeamAttendanceRecords?.Where(x =>
+        (string.IsNullOrEmpty(rbmFilter) || (x.RBM?.Contains(rbmFilter, StringComparison.OrdinalIgnoreCase) ?? false)) &&
+        (string.IsNullOrEmpty(zsmFilter) || (x.ZSM?.Contains(zsmFilter, StringComparison.OrdinalIgnoreCase) ?? false))
+    ) ?? Enumerable.Empty<TeamAttendanceRecord>();
+    private List<MonthItem> Months = new();
+    private string selectedMonth; // Default to current month
+    private List<TeamAttendanceRecord> TeamAttendanceRecords = new();
+    private string rbmFilter = "";
+    private string zsmFilter = "";
+    private bool isLoading = false; 
+    private string empCode;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. Get empCode from local storage for general authentication/context
+        empCode = await JSRuntime.InvokeAsync<string>("blazorGetCookie", "CLGID");
+
+        Months = await DbCntx.GetMonthItemsAsync();
+
+        selectedMonth = Months.FirstOrDefault()?.ID.ToString() ?? string.Empty;
+        // 2. If empCodeForAuth is empty, redirect to login
+        if (string.IsNullOrWhiteSpace(empCode))
+        {
+            NavigationManager.NavigateTo("/clientlogin", forceLoad: true);
+            return; // Stop further execution
+        }
+
+    }
+
+    private async Task SearchTeamAttendance()
+    {
+        isLoading = true;
+        rbmFilter = "";
+        zsmFilter = "";
+        TeamAttendanceRecords = new List<TeamAttendanceRecord>(); // Clear existing data to prevent stale state
+        StateHasChanged(); // Show loading spinner immediately
+
+        if (string.IsNullOrEmpty(selectedMonth))
+        {
+            isLoading = false;
+            return;
+        }
+
+        try
+        {
+            TeamAttendanceRecords?.Clear();
+            var fetchedRecords = await DbCntx.GetTeamAttendanceSummaryAsync(selectedMonth, empCode, 3);
+
+            // Important: Initialize UI-specific properties AFTER fetching from DB
+            foreach (var record in fetchedRecords)
+            {
+                record.IsExpanded = false; // Ensure it's false by default
+                record.DailyDetails = new List<DailyAttendanceDetail>(); // Initialize empty list
+                record.IsLoadingDailyDetails = false; // Initialize loading state for nested rows
+            }
+            TeamAttendanceRecords = fetchedRecords;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching team attendance: {ex.Message}");
+            // Consider adding an error message to display on the UI
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged(); // Re-render the UI with the new data or empty state
+        }
+    }
+
+
+    private async Task ToggleRow(TeamAttendanceRecord record)
+    {
+        // Toggle the expansion state
+        record.IsExpanded = !record.IsExpanded;
+
+        // If the row is now expanded AND daily details haven't been loaded yet, fetch them
+        if (record.IsExpanded && record.DailyDetails != null && !record.DailyDetails.Any())
+        {
+            record.IsLoadingDailyDetails = true; // Set loading state for the specific nested row
+            StateHasChanged(); // Update UI to show loading spinner in the expanded row
+
+            try
+            {
+                record.DailyDetails = await DbCntx.GetDailyAttendanceDetailsAsync(selectedMonth, record.Empcode);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error fetching daily attendance for {record.Empcode}: {ex.Message}");
+                // Optionally, display an error message within the expanded row
+            }
+            finally
+            {
+                record.IsLoadingDailyDetails = false; // Reset loading state for the specific nested row
+            }
+        }
+        // Crucial: Tell Blazor to re-render the component because a record's property changed.
+        StateHasChanged();
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Present" => "bg-success",
+            "Absent" => "bg-danger",
+            "Leave" => "bg-info",
+            "WkOff" => "bg-warning",
+            "Holiday" => "bg-primary",
+            "HalfDay" => "bg-secondary", // Assuming HalfDay
+            "SinglePunch" => "bg-dark", // Assuming Single Punch
+            _ => "bg-light text-dark border" // Default for unknown/other status
+        };
+    }
+}

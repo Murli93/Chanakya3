@@ -1,0 +1,25 @@
+﻿@page "/InterviewList"
+@layout HomeLayout
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<h3>Interview</h3>
+
+@code {
+	private bool _checkedAuth = false;
+
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (!_checkedAuth)
+		{
+			_checkedAuth = true;
+			var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+			if (string.IsNullOrWhiteSpace(empCode))
+			{
+				NavigationManager.NavigateTo("/login", forceLoad: true);
+				return;
+			}
+		}
+
+	}
+}

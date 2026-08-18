@@ -1,0 +1,1425 @@
+﻿@page "/assetpurchase"
+@using Chanakya3.Data
+@layout HomeLayout
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Forms
+@using Blazorise.RichTextEdit
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject Chanakya3.Data.DbCntx DbCntx
+@inject Chanakya3.Data.DbCntxB DbCntxB
+@inject Chanakya3.Data.DbCntxAss DbCntxAss
+@inject IHttpContextAccessor HttpContextAccessor
+
+@if (showPurchaseForm)
+{
+    <h3 class="mb-4">@((isEditing ? "Edit Asset Purchase" : "Asset Purchase Entry"))</h3>
+    <EditForm Model="@head" OnValidSubmit="SavePurchase">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <!-- Purchase Form Fields (unchanged) -->
+        <div class="row mb-2">
+            <div class="col-md-4">
+                <label>Asset Type</label>
+                <InputSelect class="form-control" @bind-Value="selectedAssTy">
+                    <option value="">-- Select Type --</option>
+                    @foreach (var t in assetTypes)
+                    {
+                        <option value="@t">@GetFullForm(t)</option>
+                    }
+                </InputSelect>
+            </div>
+
+            <div class="col-md-4">
+                <label>Vendor</label>
+                <InputSelect class="form-control" @bind-Value="head.VID">
+                    <option value="">-- Select Vendor --</option>
+                    @foreach (var v in vendors)
+                    {
+                        <option value="@v.VID">@v.VendorName</option>
+                    }
+                </InputSelect>
+            </div>
+
+            <div class="col-md-4">
+                <label>Invoice Date</label>
+                <InputDate class="form-control" @bind-Value="head.Dt" min="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+
+        </div>
+
+        <div class="row mb-2">
+            <div class="col-md-4">
+                <label>Due Date</label>
+                <InputDate class="form-control" @bind-Value="head.PaymentDueDt" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="col-md-4">
+                <label>Invoice No</label>
+                <InputText class="form-control" @bind-Value="head.InvNo" />
+            </div>
+
+            <div class="col-md-4">
+                <label>Branch</label>
+                <InputSelect class="form-control" @bind-Value="head.BrId">
+                    <option value="">-- Select Branch --</option>
+                    @foreach (var b in branches)
+                    {
+                        <option value="@b.BrId">@b.BranchName</option>
+                    }
+                </InputSelect>
+            </div>
+
+        </div>
+
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <label>GST%</label>
+                <InputSelect class="form-control" @bind-Value="head.GSTRate">
+                    <option value="">-- Select --</option>
+                    @foreach (var g in gstOptions)
+                    {
+                        <option value="@g">@g%</option>
+                    }
+                </InputSelect>
+            </div>
+
+            <div class="col-md-3 d-flex flex-column justify-content-center">
+                <small class="text-muted">SubTotal</small>
+                <strong>@FormatMoney(SubTotal)</strong>
+            </div>
+
+            <div class="col-md-3 d-flex flex-column justify-content-center">
+                <small class="text-muted">GST Amount</small>
+                <strong>@FormatMoney(GstTotal)</strong>
+            </div>
+
+            <div class="col-md-3 d-flex flex-column justify-content-center">
+                <small class="text-muted">Grand Total</small>
+                <strong>@FormatMoney(GrandTotal)</strong>
+            </div>
+        </div>
+
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <label>Upload Img/pdf</label>
+                <div class="custom-file mb-2">
+                    <InputFile id="invoiceFile" OnChange="UploadInvoiceFile" accept=".jpg,.jpeg,.png,.pdf" class="custom-file-input" style="display:none;" />
+                    <label for="invoiceFile" class="btn btn-outline-primary">
+                        <i class="fas fa-upload"></i> Upload Invoice
+                    </label>
+                    @if (!string.IsNullOrEmpty(head.InvImg))
+                    {
+                        <div class="mt-2">
+                            <a href="@head.InvImg" target="_blank" class="btn btn-link">
+                                <i class="fas fa-file"></i> View Invoice
+                            </a>
+                        </div>
+                    }
+                </div>
+                @if (!string.IsNullOrEmpty(UploadStatus))
+                {
+                    <div class="alert @(showSuccessMessage ? "alert-success" : "alert-danger") mt-2" role="alert">
+                        @UploadStatus
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Items Table -->
+        <h5>Items</h5>
+        <table class="table table-sm table-bordered">
+            <thead class="table-light">
+                <tr>
+                    <th>Category</th>
+                    <th>Qty</th>
+                    <th>Rate</th>
+                    <th>Amount</th>
+                    <th>Specification</th>
+                    <th>Narration</th>
+                    <th>IDN</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (int i = 0; i < items.Count; i++)
+                {
+                    var item = items[i];
+                    <tr>
+                        @if (editingRowIndex == i)
+                        {
+                            <!-- Editable controls for this row only -->
+                            <td>
+                                <InputSelect class="form-control" @bind-Value="newItem.ACID">
+                                    <option value="0">-- Select Category --</option>
+                                    @foreach (var cat in AssetDDLs)
+                                    {
+                                        <option value="@cat.ACID">@cat.DisplayName</option>
+                                    }
+                                </InputSelect>
+                            </td>
+                            <td><InputNumber class="form-control" @bind-Value="newItem.Qty" @oninput="_ => CalculateAmount()" /></td>
+                            <td><InputNumber class="form-control" @bind-Value="newItem.Rate" @oninput="_ => CalculateAmount()" /></td>
+                            <td>
+                                <span class="form-control" style="background:#f8f9fa;display:block;min-height:38px;">
+                                    @(newItem.Qty* newItem.Rate)
+                                </span>
+                            </td>
+                            <td>
+                                <InputText class="form-control" @bind-Value="newItem.Specification" />
+                            </td>
+                            <td><InputText class="form-control" @bind-Value="newItem.Narration" /></td>
+                            <td>
+                                <button class="btn btn-outline-secondary" type="button" @onclick="() => ShowIdnPopup(true)">Add/Scan IDN</button>
+                                <span>@newItem.IDN</span>
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-primary" type="button" @onclick="UpdateItem">Update</button>
+                                <button class="btn btn-sm btn-secondary ms-1" type="button" @onclick="CancelEdit">Cancel</button>
+                            </td>
+                        }
+                        else
+                        {
+                            <!-- Normal display for other rows -->
+                            <td>
+                                @{
+                                    var cat = categories.FirstOrDefault(c => c.ACID == item.ACID);
+                                }
+                                @cat?.AssCatName
+                            </td>
+                            <td>@item.Qty</td>
+                            <td>@item.Rate</td>
+                            <td>@item.Amount</td>
+                            <td>@item.Specification</td>
+                            <td>@item.Narration</td>
+                            <td>@item.IDN</td>
+                            <td>
+                                <button class="btn btn-sm btn-danger" type="button" @onclick="() => EditItem(item)">Edit</button>
+                                <button class="btn btn-sm btn-danger" type="button" @onclick="() => DeleteItem(item)">Delete</button>
+                            </td>
+                        }
+                    </tr>
+                }
+                <!-- Always show the add row at the end, not affected by editingRowIndex -->
+                <tr>
+                    <td>
+                        <InputSelect class="form-control" @bind-Value="addItem.ACID">
+                            <option value="0">-- Select Category --</option>
+                            @foreach (var cat in AssetDDLs)
+                            {
+                                <option value="@cat.ACID">@cat.DisplayName</option>
+                            }
+                        </InputSelect>
+                    </td>
+                    <td>
+                        <InputNumber class="form-control" @bind-Value="addItem.Qty" @oninput="OnAddItemInputChanged" />
+                    </td>
+                    <td>
+                        <InputNumber class="form-control" @bind-Value="addItem.Rate" @oninput="OnAddItemInputChanged" />
+                    </td>
+                    <td>
+                        <span class="form-control" style="background:#f8f9fa;display:block;min-height:38px;">
+                            @(addItem.Qty* addItem.Rate)
+                        </span>
+                    </td>
+                    <td>
+                        <InputText class="form-control" @bind-Value="addItem.Specification" />
+                    </td>
+                    <td><InputText class="form-control" @bind-Value="addItem.Narration" /></td>
+                    <td>
+                        <button class="btn btn-outline-secondary" type="button" @onclick="() => ShowIdnPopup(false)">Add/Scan IDN</button>
+                        <span>@addItem.IDN</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-success" type="button" @onclick="AddItem">Add</button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <button class="btn btn-primary mt-3" type="submit">Save</button>
+        <button class="btn btn-secondary mt-3 ms-2" type="button" @onclick="HidePurchaseForm">Cancel</button>
+        @if (showSuccessMessage)
+        {
+            <div class="alert alert-success mt-3">
+                Purchase saved successfully!
+            </div>
+        }
+    </EditForm>
+}
+else
+{
+    <div class="mb-3">
+        <button class="btn btn-primary" @onclick="ShowPurchaseForm">Add New Purchase</button>
+    </div>
+
+    <hr />
+
+    <div class="row mb-3">
+        <div class="col-md-3">
+            <label><strong>FROM: </strong></label>
+            <InputDate class="form-control" @bind-Value="filterFromDate" max="@DateTime.Today.ToString("dd-MM-yyyy")" />
+        </div>
+        <div class="col-md-3">
+            <label><strong>TO: </strong></label>
+            <InputDate class="form-control" @bind-Value="filterToDate" max="@DateTime.Today.ToString("dd-MM-yyyy")" />
+        </div>
+        <div class="col-md-3 align-self-end">
+            <button class="btn btn-secondary" @onclick="LoadPurchases">Filter</button>
+        </div>
+    </div>
+    @if (purchaseList?.Any() == true)
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Invoice No</th>
+                    <th>Vendor</th>
+                    <th>Branch</th>
+                    <th>Value</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in purchaseList.Where(x => x.AssTy == "IT" || x.AssTy == "FR" || x.AssTy == "CON" || x.AssTy == "STA"))
+                {
+                    <tr>
+                        <td>@p.Dt.ToString("dd-MM-yyyy")</td>
+                        <td>@p.InvNo</td>
+                        <td>@vendors.FirstOrDefault(v => v.VID == p.VID)?.VendorName</td>
+                        <td>@branches.FirstOrDefault(b => b.BrId == p.BrId)?.BranchName</td>
+                        <td>@p.GrandTotal</td>
+                        <td>
+                            <button class="btn btn-sm btn-info" type="button" @onclick="() => ToggleItems(p.HID)">Items</button>
+                            <button class="btn btn-sm btn-danger" type="button" @onclick="() => EditPurchase(p)">Edit</button>
+                        </td>
+                    </tr>
+                    @if (expandedPurchaseId == p.HID)
+                    {
+                        <tr>
+                            <td colspan="7">
+                                <b>Items Purchased:</b>
+                                @if (expandedItems.Any())
+                                {
+                                    <table class="table table-bordered table-sm mt-2">
+                                        <thead>
+                                            <tr>
+                                                <th>Category</th>
+                                                <th>Qty</th>
+                                                <th>Rate</th>
+                                                <th>Amount</th>
+                                                <th>Specification</th>
+                                                <th>Narration</th>
+                                                <th>IDN</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var item in expandedItems)
+                                            {
+                                                var cat = categories.FirstOrDefault(c => c.ACID == item.ACID);
+                                                <tr>
+                                                    <td>@cat?.AssCatName</td>
+                                                    <td>@item.Qty</td>
+                                                    <td>@item.Rate</td>
+                                                    <td>@item.Amount</td>
+                                                    <td>@item.Specification</td>
+                                                    <td>@item.Narration</td>
+                                                    <td>@item.IDN</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                                else
+                                {
+                                    <span>No items found.</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div class="alert alert-info">No purchases found for the selected date range.</div>
+    }
+}
+
+@if (showIdnPopup)
+{
+    <div class="modal show d-block" tabindex="-1" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Scan or Enter IDN(s)</h5>
+                    <button class="btn-close" type="button" @onclick="CloseIdnPopup"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        @if (!showScanner)
+                        {
+                            <button class="btn btn-outline-primary" type="button" @onclick="ShowScanner">Scan QR/Barcode</button>
+                        }
+                    </div>
+                    @if (showScanner)
+                    {
+                        <div id="scanner-reader" style="width:100%"></div>
+                        <button class="btn btn-sm btn-secondary mt-2" type="button" @onclick="HideScanner">Close Scanner</button>
+                    }
+                    <div class="mt-2">
+                        <label>Enter IDN:</label>
+                        <div class="input-group">
+                            <InputText class="form-control" @bind-Value="idnSingleInput" @onkeydown="OnIdnInputKeyDown" />
+                            <button class="btn btn-outline-success" type="button" @onclick="AddIdnToListAsync" disabled="@isAddingIdn">+</button>
+                            <button class="btn btn-outline-secondary" type="button" @onclick="GenerateNextIdnAsync">Generate</button>
+                        </div>
+                        @if (!string.IsNullOrEmpty(idnAddError))
+                        {
+                            <div class="alert alert-danger mt-2">@idnAddError</div>
+                        }
+                        @if (!string.IsNullOrEmpty(idnError))
+                        {
+                            <div class="alert alert-danger mt-2">@idnError</div>
+                        }
+                        <div class="mt-2">
+                            <label>Added IDNs:</label>
+                            <div>
+                                @foreach (var idn in idnList)
+                                {
+                                    <span class="badge bg-secondary me-1">
+                                        @idn
+                                        <button class="btn btn-sm btn-link text-danger p-0 ms-1" type="button" title="Remove"
+                                                @onclick="() => RemoveIdnAsync(idn)">
+                                            &times;
+                                        </button>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" type="button" @onclick="SubmitIdnPopup">Add</button>
+                    <button class="btn btn-secondary" type="button" @onclick="CloseIdnPopup">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // Switch model type to assPurHead (was assHead)
+    private assPurHead head = new();
+    private List<assPur> items = new();          // Items added
+    private assPur newItem = new();              // New/edited item
+
+    // categories (assCat) — page now works with categories directly
+    private List<assCat> categories = new();
+    private List<AssetDDL> AssetDDLs = new();
+
+    private List<assVendor> vendors = new();
+    private List<Branch> branches = new();
+    private List<ClPrc> WorkProcess = new();     // work process
+
+    private string empCode = "";
+    private string empName = "";
+    private bool _checkedAuth = false;
+    private bool isEditing = false;
+    private int editingIndex = -1;
+    private List<string> assetTypes = new() { "IT", "FR", "CON", "STA", "HK" ,"RM"};
+    private readonly int[] gstOptions = new[] { 0, 5, 18, 40 };
+
+    private bool showSuccessMessage = false;
+    private DateTime filterFromDate = DateTime.Today.AddDays(-15);
+    private DateTime filterToDate = DateTime.Today;
+    // purchaseList must hold assPurHead objects
+    private List<assPurHead> purchaseList = new();
+
+    // New flag for form visibility
+    private bool showPurchaseForm = false;
+
+    private int? expandedPurchaseId = null;
+    private List<assPur> expandedItems = new();
+
+    private int? editingRowIndex = null; // Index of the row being edited
+
+    // IDN popup context
+    private bool idnTargetIsEdit = false; // true => editing newItem, false => addItem
+    private bool showIdnPopup = false;
+    private string idnInput = "";
+    private string idnError = "";
+    private bool showScanner = false;
+
+    // Map short codes to human-friendly full form labels.
+    private readonly Dictionary<string, string> assetTypeFullForms = new()
+    {
+        ["IT"] = "Information Technology (IT)",
+        ["FR"] = "Furniture (FR)",
+        ["SRC"] = "Services (SRC)",
+        ["LC"] = "License (LC)",
+        ["CON"] = "Consumable (CON)",
+        ["STA"] = "Stationary (STA)",
+        ["HK"] = "House Keeping(HK)",
+        ["RM"] = "Repair & Maintenance(RM)"
+    };
+
+    private async Task LoadPurchases()
+    {
+        purchaseList = await DbCntxAss.AssPurHead
+            .Where(h => h.Dt >= filterFromDate && h.Dt <= filterToDate)
+            .OrderByDescending(h => h.Dt)
+            .ToListAsync();
+
+        StateHasChanged();
+    }
+    private async Task ToggleItems(int hid)
+    {
+        try
+        {
+            if (expandedPurchaseId == hid)
+            {
+                expandedPurchaseId = null;
+                expandedItems = new List<assPur>();
+            }
+            else
+            {
+                expandedPurchaseId = hid;
+                expandedItems = await DbCntxAss.AssPur
+                    .Where(x => x.HID == hid)
+                    .ToListAsync();
+            }
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex);
+            throw;
+        }
+    }
+
+    private async Task EditPurchase(assPurHead purchase)
+    {
+        var trackedHead = await DbCntxAss.AssPurHead.FindAsync(purchase.HID);
+        if (trackedHead != null)
+        {
+            head = trackedHead;
+        }
+        else
+        {
+            head = new assPurHead
+            {
+                HID = purchase.HID,
+                AssTy = purchase.AssTy,
+                VID = purchase.VID,
+                Dt = purchase.Dt,
+                InvNo = purchase.InvNo,
+                BrId = purchase.BrId,
+                SubTotal = purchase.SubTotal,
+                GrandTotal = purchase.GrandTotal,
+                GSTAmt = purchase.GSTAmt,
+                InsBy = purchase.InsBy,
+                InsDt = purchase.InsDt,
+                PaymentDueDt = purchase.PaymentDueDt,
+                InvImg = purchase.InvImg
+            };
+        }
+        head.InsBy = empName;
+        head.InsDt = DateTime.Now;
+
+        items = await DbCntxAss.AssPur
+            .Where(x => x.HID == purchase.HID)
+            .ToListAsync();
+
+        // Ensure header totals reflect loaded items and GST rate
+        RecalculateHeaderTotals();
+
+        isEditing = true;
+        showPurchaseForm = true;
+        StateHasChanged();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAllowedBranchesAsync();
+        vendors = await DbCntxAss.AssVendor.ToListAsync();
+        try
+        {
+            WorkProcess = await DbCntx.clPrc.ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            WorkProcess = new List<ClPrc>();
+        }
+
+        // Load categories (assCat) — we no longer use assMast on this page
+        categories = await DbCntxAss.AssCat.ToListAsync();
+
+        // initialize AssetDDLs from categories for current (or all) types
+        AssetDDLs = categories.Select(c => new AssetDDL { ACID = c.ACID, DisplayName = c.AssCatName }).ToList();
+
+        await LoadPurchases();
+    }
+
+    private bool scannerInitPending = false;
+
+    private void ShowScanner()
+    {
+        showScanner = true;
+        scannerInitPending = true;
+        StateHasChanged();
+    }
+
+    private void HideScanner()
+    {
+        showScanner = false;
+        JSRuntime.InvokeVoidAsync("stopUnifiedScanner");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        empName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpName");
+        head.Dt = DateTime.Today;
+        head.InsDt = DateTime.Now;
+        head.InsBy = empName;
+
+        if (scannerInitPending && showScanner)
+        {
+            scannerInitPending = false;
+            await JSRuntime.InvokeVoidAsync("initUnifiedScanner", DotNetObjectReference.Create(this));
+        }
+    }
+
+    private void FilterAssets(ChangeEventArgs e)
+    {
+        var selectedType = e?.Value?.ToString();
+        head.AssTy = selectedType;
+
+        // Filter categories by AssTy
+        AssetDDLs = categories
+            .Where(c => string.Equals(c.AssTy, selectedType, StringComparison.OrdinalIgnoreCase))
+            .Select(c => new AssetDDL { ACID = c.ACID, DisplayName = c.AssCatName })
+            .ToList();
+
+        StateHasChanged();
+    }
+
+    public class AssetDDL
+    {
+        public int ACID { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
+    private string? _selectedAssTy = null;
+    private string selectedAssTy
+    {
+        get => _selectedAssTy;
+        set
+        {
+            if (_selectedAssTy != value)
+            {
+                _selectedAssTy = value;
+                OnAssetTypeChanged(value);
+            }
+        }
+    }
+    private void RecalculateHeaderTotals()
+    {
+        var subtotal = items.Sum(i => (i.Amount ?? (i.Qty * i.Rate)));
+        var gstRate = head.GSTRate ?? 0;
+        var gstAmount = subtotal * (gstRate / 100m);
+
+        head.SubTotal = subtotal;
+        head.GSTAmt = gstAmount;
+        head.GrandTotal = subtotal + gstAmount;
+        StateHasChanged();
+    }
+
+    private void OnGstRateChanged(ChangeEventArgs e)
+    {
+        // head.GSTRate already updated by @bind; just recalc totals
+        RecalculateHeaderTotals();
+    }
+
+    private async Task OnAssetTypeChanged(string AssTy)
+    {
+        head.AssTy = AssTy;
+
+        if (!string.IsNullOrEmpty(head.AssTy))
+        {
+            AssetDDLs = await DbCntxAss.AssCat
+                .Where(a => a.AssTy == head.AssTy)
+                .Select(a => new AssetDDL
+                {
+                    ACID = a.ACID,
+                    DisplayName = a.AssCatName
+                })
+                .ToListAsync();
+
+            StateHasChanged();
+        }
+        else
+        {
+            AssetDDLs = categories.Select(c => new AssetDDL { ACID = c.ACID, DisplayName = c.AssCatName }).ToList();
+        }
+    }
+
+    private assPur addItem = new assPur();
+
+
+    private decimal SubTotal => items.Sum(i => i.Qty * i.Rate);
+    private decimal GstTotal => items.Sum(i =>
+    (i.Qty * i.Rate) * ((head.GSTRate.HasValue ? head.GSTRate.Value : 0) / 100m));
+    private decimal GrandTotal => (head.GSTAmt ?? 0) + (head.SubTotal ?? 0);
+
+    private string FormatMoney(decimal value) => value.ToString("N2");
+
+    private async void AddItem()
+    {
+        if (addItem.ACID == 0) { await JSRuntime.InvokeVoidAsync("alert", "Category is Required"); return; }
+        if (addItem.Qty <= 0) { await JSRuntime.InvokeVoidAsync("alert", "Quantity is Required and must be greater than 0"); return; }
+        if (addItem.Rate <= 0) { await JSRuntime.InvokeVoidAsync("alert", "Rate is Required and must be greater than 0"); return; }
+        if (string.IsNullOrWhiteSpace(addItem.Narration)) { await JSRuntime.InvokeVoidAsync("alert", "Narration is Required"); return; }
+        if (head.BrId == 0) { await JSRuntime.InvokeVoidAsync("alert", "Branch is Required"); return; }
+
+        addItem.Amount = addItem.Qty * addItem.Rate;
+
+        items.Add(new assPur
+        {
+            AID = 0, // Not used when working with categories
+            ACID = addItem.ACID,
+            Qty = addItem.Qty,
+            Rate = addItem.Rate,
+            Amount = addItem.Amount,
+            Narration = addItem.Narration,
+            IDN = addItem.IDN,
+            Specification = addItem.Specification,
+            BrId = head.BrId,
+            Unit = "Nos",
+            HID = head.HID
+        });
+
+        addItem = new assPur();
+
+        RecalculateHeaderTotals();
+    }
+
+    private void EditItem(assPur item)
+    {
+        editingIndex = items.IndexOf(item);
+        editingRowIndex = editingIndex; // Track which row is being edited
+        isEditing = true;
+
+        // Do NOT add a new item to the list here!
+        newItem = new assPur
+        {
+            AID = 0,
+            ACID = item.ACID,
+            Qty = item.Qty,
+            Rate = item.Rate,
+            Amount = item.Amount,
+            Narration = item.Narration,
+            IDN = item.IDN,
+            Specification = item.Specification,
+            BrId = item.BrId,
+            Unit = item.Unit,
+            PID = item.PID // preserve PID for update
+        };
+        // Make sure addItem is reset so the add row is empty
+        addItem = new assPur();
+        StateHasChanged();
+    }
+
+    private void DeleteItem(assPur item)
+    {
+        items.Remove(item);
+        RecalculateHeaderTotals();
+    }
+
+    private string UploadStatus = "";
+
+    private async Task UploadInvoiceFile(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var file = e.File;
+            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".pdf" };
+            var ext = Path.GetExtension(file.Name).ToLower();
+
+            if (!allowedExtensions.Contains(ext))
+            {
+                UploadStatus = "Invalid file type. Only JPG, JPEG, PNG, and PDF are allowed.";
+                showSuccessMessage = false;
+                return;
+            }
+
+            // Get the wwwroot path
+            var wwwrootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
+            var folderName = Path.Combine("Invoices", DateTime.Now.ToString("yyyyMM"));
+            var saveFolder = Path.Combine(wwwrootPath, folderName);
+
+            if (!Directory.Exists(saveFolder))
+                Directory.CreateDirectory(saveFolder);
+
+            string fileName = Guid.NewGuid() + ext;
+            string filePath = Path.Combine(saveFolder, fileName);
+
+            using (var stream = new FileStream(filePath, FileMode.Create))
+            {
+                await file.OpenReadStream().CopyToAsync(stream);
+            }
+
+            // Set the URL for display
+            head.InvImg = $"/Invoices/{DateTime.Now:yyyyMM}/{fileName}";
+            UploadStatus = $"File uploaded: {head.InvImg}";
+            showSuccessMessage = true;
+        }
+        catch (Exception ex)
+        {
+            UploadStatus = $"Error uploading file: {ex.Message}";
+            showSuccessMessage = false;
+        }
+    }
+
+    private async Task<int> EnsureAssetForCategory(int acid)
+    {
+        // Try to find an existing assMast for this category
+        var existing = await DbCntxAss.AssMast.FirstOrDefaultAsync(a => a.ACID == acid);
+        if (existing != null)
+            return existing.AID;
+
+        // Try to get category name for a sensible AssetName fallback
+        var cat = categories.FirstOrDefault(c => c.ACID == acid)
+                  ?? await DbCntxAss.AssCat.FindAsync(acid);
+
+        var assetName = cat?.AssCatName ?? $"Category-{acid}";
+
+        // Create a minimal assMast record so FK constraint is satisfied.
+        var newAsset = new assMast
+        {
+            ACID = acid,
+            AssetName = assetName,
+            InsBy = empName ?? "system",
+            InsDt = DateTime.Now
+        };
+
+        DbCntxAss.AssMast.Add(newAsset);
+        await DbCntxAss.SaveChangesAsync();
+
+        return newAsset.AID;
+    }
+
+    private async Task SavePurchase()
+    {
+        // Ensure header totals are up-to-date before saving
+        RecalculateHeaderTotals();
+
+        // Pre-save validations for IDN counts & uniqueness
+        foreach (var itm in items)
+        {
+            var idns = (itm.IDN ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(s => s.Trim())
+                        .Where(s => !string.IsNullOrEmpty(s))
+                        .ToList();
+
+            if (idns.Count > 0 && idns.Count != itm.Qty)
+            {
+                await JSRuntime.InvokeVoidAsync("alert", $"For item '{itm.Narration ?? itm.PID.ToString()}', number of IDNs ({idns.Count}) must equal Qty ({itm.Qty}).");
+                return;
+            }
+
+            // Check uniqueness in assPurIdn excluding same PID if present
+            foreach (var idn in idns)
+            {
+                var exists = await DbCntxAss.AssPurIdn
+                    .AnyAsync(x => x.IdnNumber.ToLower() == idn.ToLower() && x.PID != itm.PID);
+                if (exists)
+                {
+                    await JSRuntime.InvokeVoidAsync("alert", $"IDN '{idn}' already exists in database for another item.");
+                    return;
+                }
+            }
+        }
+
+        head.InsBy = empName;
+        head.InsDt = DateTime.Now;
+
+        if (head.HID == 0)
+        {
+            DbCntxAss.AssPurHead.Add(head);
+            await DbCntxAss.SaveChangesAsync();
+        }
+        else
+        {
+            DbCntxAss.AssPurHead.Update(head);
+            await DbCntxAss.SaveChangesAsync();
+        }
+
+        foreach (var item in items)
+        {
+            // set header/branch/unit
+            item.HID = head.HID;
+            item.BrId = head.BrId;
+            item.Unit ??= "Nos";
+
+            // Ensure we provide a valid AID for FK - create or find an assMast in the category
+            if (item.ACID != 0)
+            {
+                item.AID = await EnsureAssetForCategory(item.ACID);
+            }
+            else
+            {
+                // fallback: try to find any existing asset or leave as-is (will likely throw)
+                var any = await DbCntxAss.AssMast.FirstOrDefaultAsync();
+                item.AID = any?.AID ?? 0;
+            }
+
+            if (item.PID == 0)
+                DbCntxAss.AssPur.Add(item);
+            else
+                DbCntxAss.AssPur.Update(item);
+        }
+
+        await DbCntxAss.SaveChangesAsync();
+
+        // Synchronize assPurIdn table for each item (remove existing and recreate based on item.IDN)
+        foreach (var item in items)
+        {
+            // remove existing IDNs for this PID
+            var existing = await DbCntxAss.AssPurIdn.Where(x => x.PID == item.PID).ToListAsync();
+            if (existing.Any())
+            {
+                DbCntxAss.AssPurIdn.RemoveRange(existing);
+                await DbCntxAss.SaveChangesAsync();
+            }
+
+            var idns = (item.IDN ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Select(s => s.Trim())
+                        .Where(s => !string.IsNullOrEmpty(s))
+                        .ToList();
+
+            foreach (var idn in idns)
+            {
+                var idnEntity = new AssPurIdn
+                {
+                    PID = item.PID,
+                    IdnNumber = idn,
+                    InsBy = empName,
+                    InsDt = DateTime.Now
+                };
+                DbCntxAss.AssPurIdn.Add(idnEntity);
+            }
+        }
+
+        await DbCntxAss.SaveChangesAsync();
+
+        head = new assPurHead();
+        items.Clear();
+        showSuccessMessage = true;
+        showPurchaseForm = false;
+        isEditing = false;
+
+        await LoadPurchases();
+        StateHasChanged();
+    }
+
+
+    private void CalculateAmount()
+    {
+        newItem.Amount = newItem.Qty * newItem.Rate;
+    }
+
+    private void ShowPurchaseForm()
+    {
+        empName = HttpContextAccessor?.HttpContext?.Request?.Cookies["EmpName"];
+        head = new assPurHead
+        {
+            Dt = DateTime.Today,
+            InsDt = DateTime.Now,
+            InsBy = empName ?? string.Empty
+        };
+        items = new List<assPur>();
+        newItem = new assPur();
+        isEditing = false;
+        editingIndex = -1;
+        showPurchaseForm = true;
+        showSuccessMessage = false;
+    }
+
+    private void HidePurchaseForm()
+    {
+        showPurchaseForm = false;
+        head = new assPurHead();
+        items = new List<assPur>();
+        newItem = new assPur();
+        isEditing = false;
+        editingIndex = -1;
+        showSuccessMessage = false;
+    }
+
+    private void ShowIdnPopup(bool forEdit)
+    {
+        idnTargetIsEdit = forEdit;
+        showIdnPopup = true;
+        idnInput = "";
+        idnError = "";
+        showScanner = false; // Ensure scanner is not started
+
+        // Populate idnList with existing IDNs for the appropriate item
+        idnList.Clear();
+        if (idnTargetIsEdit)
+        {
+            if (!string.IsNullOrWhiteSpace(newItem.IDN))
+            {
+                idnList.AddRange(newItem.IDN
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(idn => idn.Trim())
+                    .Where(idn => !string.IsNullOrEmpty(idn)));
+            }
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(addItem.IDN))
+            {
+                idnList.AddRange(addItem.IDN
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(idn => idn.Trim())
+                    .Where(idn => !string.IsNullOrEmpty(idn)));
+            }
+        }
+        idnSingleInput = "";
+        idnAddError = "";
+    }
+
+    private async void CloseIdnPopup()
+    {
+        showIdnPopup = false;
+        idnInput = "";
+        idnError = "";
+        showScanner = false;
+        await JSRuntime.InvokeVoidAsync("stopUnifiedScanner");
+    }
+
+
+
+    // Called from JS when a code is scanned
+    [JSInvokable]
+    public async Task OnCodeScanned(string scannedIdn)
+    {
+        var idn = scannedIdn?.Trim();
+        if (string.IsNullOrWhiteSpace(idn))
+            return;
+
+        // Uniqueness check in list and database (assPurIdn)
+        if (idnList.Contains(idn, StringComparer.OrdinalIgnoreCase))
+        {
+            idnAddError = "IDN already added in the list.";
+            StateHasChanged();
+            return;
+        }
+
+        // For edit case, exclude the current PID's existing IDNs when checking DB uniqueness
+        int? currentPid = idnTargetIsEdit ? newItem?.PID : (int?)0;
+
+        bool existsInDb;
+        if (currentPid.HasValue && currentPid.Value > 0)
+        {
+            existsInDb = await DbCntxAss.AssPurIdn.AnyAsync(i => i.IdnNumber.ToLower() == idn.ToLower() && i.PID != currentPid.Value);
+        }
+        else
+        {
+            existsInDb = await DbCntxAss.AssPurIdn.AnyAsync(i => i.IdnNumber.ToLower() == idn.ToLower());
+        }
+
+        if (existsInDb)
+        {
+            idnAddError = "IDN already exists.";
+            StateHasChanged();
+            return;
+        }
+
+        idnList.Add(idn);
+        idnAddError = "";
+        StateHasChanged();
+    }
+
+    private bool isAddingIdn = false;
+
+    private async Task AddIdnToListAsync()
+    {
+        if (isAddingIdn) return;
+        isAddingIdn = true;
+        try
+        {
+            idnAddError = "";
+            var idn = idnSingleInput?.Trim();
+            if (string.IsNullOrWhiteSpace(idn))
+            {
+                idnAddError = "IDN cannot be empty.";
+                return;
+            }
+            if (idnList.Contains(idn, StringComparer.OrdinalIgnoreCase))
+            {
+                idnAddError = "IDN already added.";
+                return;
+            }
+
+            int? currentPid = idnTargetIsEdit ? newItem?.PID : (int?)0;
+
+            bool existsInDb;
+            if (currentPid.HasValue && currentPid.Value > 0)
+            {
+                existsInDb = await DbCntxAss.AssPurIdn.AnyAsync(i => i.IdnNumber.ToLower() == idn.ToLower() && i.PID != currentPid.Value);
+            }
+            else
+            {
+                existsInDb = await DbCntxAss.AssPurIdn.AnyAsync(i => i.IdnNumber.ToLower() == idn.ToLower());
+            }
+
+            if (existsInDb)
+            {
+                idnAddError = "IDN already exists in database.";
+                return;
+            }
+            idnList.Add(idn);
+            idnSingleInput = "";
+            idnAddError = "";
+        }
+        finally
+        {
+            isAddingIdn = false;
+        }
+    }
+
+    // Generate a single increasing IDN of format BRID + 5-digit-sequence (zero padded) and add to idnList
+    private async Task GenerateNextIdnAsync()
+    {
+        idnAddError = "";
+        idnError = "";
+
+        int targetQty = idnTargetIsEdit ? (newItem?.Qty ?? 0) : (addItem?.Qty ?? 0);
+        if (targetQty <= 0)
+        {
+            idnAddError = "Set the item Qty before generating IDNs.";
+            StateHasChanged();
+            return;
+        }
+
+        if (idnList.Count >= targetQty)
+        {
+            idnAddError = $"Already added {idnList.Count} IDNs which meets or exceeds Qty {targetQty}.";
+            StateHasChanged();
+            return;
+        }
+
+        var branchId = head.BrId;
+        if (branchId == 0)
+        {
+            idnAddError = "Select Branch in header before generating IDN.";
+            StateHasChanged();
+            return;
+        }
+
+        var prefix = branchId.ToString();
+
+        // Current PID (if editing) - we should exclude IDs belonging to the same PID when checking DB & in-memory
+        int currentPid = idnTargetIsEdit ? (newItem?.PID ?? 0) : 0;
+
+        // Load existing IDNs for this branch from DB excluding those that belong to the current PID (if editing)
+        var existingIdns = await DbCntxAss.AssPurIdn
+            .Where(i => i.IdnNumber.StartsWith(prefix) && (currentPid == 0 || i.PID != currentPid))
+            .Select(i => i.IdnNumber)
+            .ToListAsync();
+
+        var inMemoryIdns = new List<string>();
+
+        // From persisted in-memory items collection (exclude current PID when editing)
+        inMemoryIdns.AddRange(
+            items
+                .Where(it => currentPid == 0 || it.PID != currentPid)
+                .SelectMany(it => (it.IDN ?? "")
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim()))
+        );
+
+        // Include addItem and newItem IDN strings (exclude the one being edited if editing target)
+        if (!string.IsNullOrWhiteSpace(addItem?.IDN))
+        {
+            inMemoryIdns.AddRange(addItem.IDN
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim()));
+        }
+
+        if (!string.IsNullOrWhiteSpace(newItem?.IDN) && (!idnTargetIsEdit || (idnTargetIsEdit && (newItem.PID == 0 || newItem.PID != currentPid))))
+        {
+            inMemoryIdns.AddRange(newItem.IDN
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim()));
+        }
+
+        // Also include already generated ids in the current popup
+        inMemoryIdns.AddRange(idnList);
+
+        // Merge used ids (DB + in-memory), filter by prefix and deduplicate (case-insensitive)
+        var usedIdns = existingIdns
+            .Concat(inMemoryIdns)
+            .Where(s => !string.IsNullOrWhiteSpace(s) && s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .Select(s => s.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Compute max numeric suffix already present (safe-guard parsing)
+        int maxSuffix = 0;
+        foreach (var ex in usedIdns)
+        {
+            if (ex.Length <= prefix.Length) continue;
+            var suffix = ex.Substring(prefix.Length);
+            if (int.TryParse(suffix, out var n))
+            {
+                if (n > maxSuffix) maxSuffix = n;
+            }
+        }
+
+        int candidate = maxSuffix + 1;
+        string newIdn;
+
+        // Ensure generated value is not present in usedIdns (should be rare because we used maxSuffix)
+        do
+        {
+            newIdn = $"{prefix}{candidate:D5}";
+            candidate++;
+        }
+        while (usedIdns.Contains(newIdn, StringComparer.OrdinalIgnoreCase) ||
+               idnList.Contains(newIdn, StringComparer.OrdinalIgnoreCase));
+
+        idnList.Add(newIdn);
+        StateHasChanged();
+    }
+
+    // Remove IDN from list or DB (if editing)
+    private async Task RemoveIdnAsync(string idn)
+    {
+        // If editing and the IDN already exists in DB, remove DB entry too
+        if (idnTargetIsEdit && newItem != null && newItem.PID > 0)
+        {
+            var purIdn = await DbCntxAss.AssPurIdn.FirstOrDefaultAsync(i => i.IdnNumber.ToLower() == idn.ToLower() && i.PID == newItem.PID);
+            if (purIdn != null)
+            {
+                DbCntxAss.AssPurIdn.Remove(purIdn);
+                await DbCntxAss.SaveChangesAsync();
+            }
+
+            // Also remove from the items list and update the item's IDN string
+            var itemInList = items.FirstOrDefault(i => i.PID == newItem.PID);
+            if (itemInList != null)
+            {
+                var remaining = (itemInList.IDN ?? "")
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => !string.Equals(s, idn, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                itemInList.IDN = string.Join(",", remaining);
+            }
+        }
+
+        // Remove from the popup in-memory list
+        idnList.RemoveAll(x => string.Equals(x, idn, StringComparison.OrdinalIgnoreCase));
+        StateHasChanged();
+    }
+
+    // Enter key triggers add
+    private async void OnIdnInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await AddIdnToListAsync();
+        }
+    }
+
+    private string idnAddError = ""; // For error messages when adding IDN
+    private List<string> idnList = new(); // List of IDNs being adding for the current item
+    private string idnSingleInput = ""; // The current value in the IDN input box
+
+    // Called when the "Add" button in the IDN popup is clicked
+    private async Task SubmitIdnPopup()
+    {
+        if (!idnList.Any())
+        {
+            idnError = "Please add at least one IDN.";
+            return;
+        }
+
+        // Determine target qty and PID depending on context
+        int targetQty = idnTargetIsEdit ? (newItem?.Qty ?? 0) : (addItem?.Qty ?? 0);
+        int currentPid = idnTargetIsEdit ? (newItem?.PID ?? 0) : 0;
+
+        if (targetQty <= 0)
+        {
+            idnError = "Set the item Qty before adding IDNs.";
+            return;
+        }
+
+        if (idnList.Count != targetQty)
+        {
+            idnError = $"Number of IDNs ({idnList.Count}) must equal Qty ({targetQty}).";
+            return;
+        }
+
+        // Validate uniqueness in DB (excluding current PID if editing)
+        foreach (var idn in idnList)
+        {
+            var exists = currentPid > 0
+                ? await DbCntxAss.AssPurIdn.AnyAsync(i => i.IdnNumber.ToLower() == idn.ToLower() && i.PID != currentPid)
+                : await DbCntxAss.AssPurIdn.AnyAsync(i => i.IdnNumber.ToLower() == idn.ToLower());
+
+            if (exists)
+            {
+                idnError = $"IDN '{idn}' already exists in database.";
+                return;
+            }
+        }
+
+        // Assign the comma-separated IDNs to the in-memory item
+        var joined = string.Join(",", idnList);
+        if (idnTargetIsEdit)
+        {
+            newItem.IDN = joined;
+
+            // If this is already persisted (has PID), synchronize assPurIdn table now
+            if (newItem.PID > 0)
+            {
+                // remove existing
+                var existing = await DbCntxAss.AssPurIdn.Where(x => x.PID == newItem.PID).ToListAsync();
+                if (existing.Any())
+                {
+                    DbCntxAss.AssPurIdn.RemoveRange(existing);
+                    await DbCntxAss.SaveChangesAsync();
+                }
+
+                foreach (var idn in idnList)
+                {
+                    DbCntxAss.AssPurIdn.Add(new AssPurIdn
+                    {
+                        PID = newItem.PID,
+                        IdnNumber = idn,
+                        InsBy = empName,
+                        InsDt = DateTime.Now
+                    });
+                }
+
+                await DbCntxAss.SaveChangesAsync();
+
+                // reflect IDN string in the in-memory items list as well
+                var itemInList = items.FirstOrDefault(i => i.PID == newItem.PID);
+                if (itemInList != null)
+                    itemInList.IDN = newItem.IDN;
+            }
+        }
+        else
+        {
+            addItem.IDN = joined;
+        }
+
+        showIdnPopup = false;
+        idnError = "";
+        idnList.Clear();
+        idnSingleInput = "";
+        await JSRuntime.InvokeVoidAsync("stopUnifiedScanner");
+        StateHasChanged();
+    }
+
+    private void UpdateItem()
+    {
+        if (editingIndex >= 0 && editingIndex < items.Count)
+        {
+            var item = items[editingIndex];
+            item.AID = 0;
+            item.ACID = newItem.ACID;
+            item.Qty = newItem.Qty;
+            item.Rate = newItem.Rate;
+            item.Amount = newItem.Amount;
+            item.Narration = newItem.Narration;
+            item.IDN = newItem.IDN;
+            item.Specification = newItem.Specification;
+            item.BrId = head.BrId;
+            item.Unit = "Nos";
+        }
+
+        isEditing = false;
+        editingIndex = -1;
+        editingRowIndex = null;
+        newItem = new assPur();
+
+        RecalculateHeaderTotals();
+        StateHasChanged();
+    }
+
+
+    private void CancelEdit()
+    {
+        newItem = new assPur();
+        isEditing = false;
+        editingIndex = -1;
+        editingRowIndex = null;
+    }
+
+    private List<int> allowedBranchIds = new();
+
+    private async Task LoadAllowedBranchesAsync()
+    {
+        var empCode = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "EmpCode");
+        if (string.IsNullOrEmpty(empCode))
+            return;
+
+        // Get EmpId from your employee table (replace 'Employee' with your actual DbSet)
+        var emp = await DbCntx.Employees.FirstOrDefaultAsync(e => e.EmpCode == empCode);
+        if (emp == null)
+            return;
+
+        // Get securities for this employee
+        var secs = await DbCntx.Securities.AsNoTracking()
+            .Where(s => s.EmpId == emp.EmpId && (s.SecId == 20) || (s.SecId == 19))
+            .ToListAsync();
+
+        if (secs == null || !secs.Any())
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "You are not authorized");
+            NavigationManager.NavigateTo("Home");
+            return;
+        }
+
+
+        allowedBranchIds = secs
+            .SelectMany(s => (s.Brids ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => int.Parse(id)))
+            .Distinct()
+            .ToList();
+
+        // Filter branches
+        branches = (await DbCntx.branch.ToListAsync())
+            .Where(b => !b.discon && allowedBranchIds.Contains(b.BrId))
+            .ToList();
+    }
+
+    private void OnAddItemInputChanged(ChangeEventArgs e)
+    {
+        addItem.Amount = addItem.Qty * addItem.Rate;
+        StateHasChanged();
+    }
+
+    // Return a user-friendly label for the asset type code.
+    private string GetFullForm(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+            return code ?? string.Empty;
+
+        if (assetTypeFullForms.TryGetValue(code.Trim(), out var full))
+            return full;
+
+        return code;
+    }
+}
